@@ -1,0 +1,640 @@
+"""Async SQLite persistence layer with encrypted student records and exam seat plans."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import aiosqlite
+
+from bot.services.crypto import RecordCrypto
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _utc_today_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _normalize_exam_type(exam_type: str) -> str:
+    cleaned = exam_type.strip().lower().replace("-", "").replace(" ", "")
+    if cleaned.startswith("mid"):
+        return "Midterm"
+    if cleaned.startswith("fin"):
+        return "Final"
+    if cleaned.startswith("spec"):
+        return "Special"
+    return exam_type.strip() or "Exam"
+
+
+@dataclass(frozen=True)
+class StudentRecord:
+    discord_user_id: int
+    record_type: str
+    semester: str
+    imported_at: str
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class SeatPlanMeta:
+    id: int
+    semester: str
+    exam_type: str
+    source: str
+    notice_url: str | None
+    revision_date: str
+    status: str
+    uploaded_by: int | None
+    created_at: str
+    conflict_notes: str | None
+
+
+@dataclass(frozen=True)
+class SeatAssignment:
+    course: str
+    exam_date: str
+    time_slot: str
+    building: str
+    room: str
+    seat_number: str | None
+    semester: str
+    exam_type: str
+    revision_date: str
+    source: str
+    notice_url: str | None
+
+
+class Database:
+    """Async SQLite database wrapper with WAL concurrency and transactional writes."""
+
+    def __init__(self, db_path: Path, crypto: RecordCrypto) -> None:
+        self._db_path = db_path
+        self._crypto = crypto
+        self._conn: aiosqlite.Connection | None = None
+
+    async def connect(self) -> None:
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = await aiosqlite.connect(self._db_path)
+        self._conn.row_factory = aiosqlite.Row
+        await self._conn.execute("PRAGMA foreign_keys = ON;")
+        await self._conn.execute("PRAGMA journal_mode = WAL;")
+        await self._conn.execute("PRAGMA busy_timeout = 5000;")
+        await self._init_schema()
+
+    async def close(self) -> None:
+        if self._conn is not None:
+            await self._conn.close()
+            self._conn = None
+
+    @property
+    def conn(self) -> aiosqlite.Connection:
+        if self._conn is None:
+            raise RuntimeError("Database is not connected.")
+        return self._conn
+
+    async def _init_schema(self) -> None:
+        await self.conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS verified_students (
+                discord_user_id INTEGER PRIMARY KEY,
+                student_id_hash TEXT NOT NULL,
+                student_id_encrypted TEXT NOT NULL,
+                verified_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS student_records (
+                discord_user_id INTEGER NOT NULL,
+                record_type TEXT NOT NULL CHECK(record_type IN ('grades', 'schedule')),
+                semester TEXT NOT NULL,
+                imported_at TEXT NOT NULL,
+                encrypted_payload TEXT NOT NULL,
+                PRIMARY KEY (discord_user_id, record_type)
+            );
+
+            CREATE TABLE IF NOT EXISTS seat_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                semester TEXT NOT NULL,
+                exam_type TEXT NOT NULL,
+                source TEXT NOT NULL,
+                notice_url TEXT,
+                revision_date TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('published', 'pending_review', 'archived')),
+                uploaded_by INTEGER,
+                created_at TEXT NOT NULL,
+                conflict_notes TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS seat_assignments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_id INTEGER NOT NULL REFERENCES seat_plans(id) ON DELETE CASCADE,
+                student_id_hash TEXT,
+                id_range_start TEXT,
+                id_range_end TEXT,
+                course TEXT NOT NULL,
+                exam_date TEXT NOT NULL,
+                time_slot TEXT NOT NULL,
+                building TEXT NOT NULL,
+                room TEXT NOT NULL,
+                seat_number TEXT,
+                is_ambiguous INTEGER NOT NULL DEFAULT 0,
+                raw_row TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_seat_assignments_hash
+                ON seat_assignments(plan_id, student_id_hash);
+
+            CREATE TABLE IF NOT EXISTS notices_cache (
+                url TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                published_date TEXT NOT NULL,
+                category TEXT NOT NULL,
+                is_seat_plan INTEGER NOT NULL DEFAULT 0,
+                fetched_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS notice_subscriptions (
+                guild_id INTEGER PRIMARY KEY,
+                channel_id INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS chat_channels (
+                guild_id INTEGER PRIMARY KEY,
+                channel_id INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS image_usage (
+                discord_user_id INTEGER NOT NULL,
+                usage_date TEXT NOT NULL,
+                count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (discord_user_id, usage_date)
+            );
+            """
+        )
+        await self.conn.commit()
+
+    # ------------------------------------------------------------------
+    # Student Verification & Private Encrypted Records
+    # ------------------------------------------------------------------
+
+    async def set_verified_student(self, discord_user_id: int, student_id: str) -> None:
+        id_hash = self._crypto.hash_student_id(student_id)
+        encrypted = self._crypto.encrypt_text(student_id)
+        await self.conn.execute(
+            """
+            INSERT INTO verified_students (discord_user_id, student_id_hash, student_id_encrypted, verified_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(discord_user_id) DO UPDATE SET
+                student_id_hash = excluded.student_id_hash,
+                student_id_encrypted = excluded.student_id_encrypted,
+                verified_at = excluded.verified_at
+            """,
+            (discord_user_id, id_hash, encrypted, _utc_now_iso()),
+        )
+        await self.conn.commit()
+
+    async def get_verified_student_id(self, discord_user_id: int) -> str | None:
+        cursor = await self.conn.execute(
+            "SELECT student_id_encrypted FROM verified_students WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        row = await cursor.fetchone()
+        if row is None:
+            return None
+        return self._crypto.decrypt_text(row["student_id_encrypted"])
+
+    async def save_student_record(
+        self,
+        discord_user_id: int,
+        record_type: str,
+        semester: str,
+        payload: dict[str, Any],
+    ) -> str:
+        imported_at = _utc_now_iso()
+        encrypted = self._crypto.encrypt_json(payload)
+        await self.conn.execute(
+            """
+            INSERT INTO student_records (discord_user_id, record_type, semester, imported_at, encrypted_payload)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(discord_user_id, record_type) DO UPDATE SET
+                semester = excluded.semester,
+                imported_at = excluded.imported_at,
+                encrypted_payload = excluded.encrypted_payload
+            """,
+            (discord_user_id, record_type, semester, imported_at, encrypted),
+        )
+        await self.conn.commit()
+        return imported_at
+
+    async def get_student_record(self, discord_user_id: int, record_type: str) -> StudentRecord | None:
+        cursor = await self.conn.execute(
+            """
+            SELECT discord_user_id, record_type, semester, imported_at, encrypted_payload
+            FROM student_records
+            WHERE discord_user_id = ? AND record_type = ?
+            """,
+            (discord_user_id, record_type),
+        )
+        row = await cursor.fetchone()
+        if row is None:
+            return None
+        return StudentRecord(
+            discord_user_id=row["discord_user_id"],
+            record_type=row["record_type"],
+            semester=row["semester"],
+            imported_at=row["imported_at"],
+            payload=self._crypto.decrypt_json(row["encrypted_payload"]),
+        )
+
+    async def delete_all_student_data(self, discord_user_id: int) -> tuple[int, int]:
+        rec_cur = await self.conn.execute(
+            "DELETE FROM student_records WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        ver_cur = await self.conn.execute(
+            "DELETE FROM verified_students WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        await self.conn.commit()
+        return rec_cur.rowcount, ver_cur.rowcount
+
+    # ------------------------------------------------------------------
+    # Exam Seat Plans & Approval Workflow
+    # ------------------------------------------------------------------
+
+    async def create_seat_plan(
+        self,
+        semester: str,
+        exam_type: str,
+        source: str,
+        revision_date: str,
+        rows: list[dict[str, Any]],
+        uploaded_by: int | None,
+        notice_url: str | None = None,
+        force_pending: bool = False,
+    ) -> tuple[int, str, list[str]]:
+        """Insert a seat plan atomically. Holds for admin review if ambiguous or conflicting."""
+        norm_exam_type = _normalize_exam_type(exam_type)
+        notes: list[str] = []
+
+        cursor = await self.conn.execute(
+            """
+            SELECT id, revision_date, source FROM seat_plans
+            WHERE lower(semester) = lower(?) AND lower(exam_type) = lower(?) AND status = 'published'
+            """,
+            (semester, norm_exam_type),
+        )
+        existing = await cursor.fetchall()
+        if existing:
+            notes.append(
+                f"Conflicting revision: {len(existing)} published plan(s) already exist for "
+                f"{semester} {norm_exam_type} (latest rev: {existing[0]['revision_date']})."
+            )
+
+        ambiguous_count = sum(1 for r in rows if r.get("is_ambiguous"))
+        if ambiguous_count > 0:
+            notes.append(f"{ambiguous_count} row(s) flagged as ambiguous during parsing.")
+
+        if force_pending and not notes:
+            notes.append("Marked for manual admin review before publishing.")
+
+        status = "pending_review" if (notes or force_pending) else "published"
+        conflict_notes = " ".join(notes) if notes else None
+
+        try:
+            plan_cur = await self.conn.execute(
+                """
+                INSERT INTO seat_plans
+                    (semester, exam_type, source, notice_url, revision_date, status, uploaded_by, created_at, conflict_notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    semester,
+                    norm_exam_type,
+                    source,
+                    notice_url,
+                    revision_date,
+                    status,
+                    uploaded_by,
+                    _utc_now_iso(),
+                    conflict_notes,
+                ),
+            )
+            plan_id = int(plan_cur.lastrowid)
+
+            batch = [
+                (
+                    plan_id,
+                    self._crypto.hash_student_id(row["student_id"]) if row.get("student_id") else None,
+                    row.get("id_range_start"),
+                    row.get("id_range_end"),
+                    row.get("course", "Unknown Course"),
+                    row.get("exam_date", "TBA"),
+                    row.get("time_slot", "TBA"),
+                    row.get("building", "TBA"),
+                    row.get("room", "TBA"),
+                    row.get("seat_number"),
+                    1 if row.get("is_ambiguous") else 0,
+                    row.get("raw_row"),
+                )
+                for row in rows
+            ]
+            await self.conn.executemany(
+                """
+                INSERT INTO seat_assignments
+                    (plan_id, student_id_hash, id_range_start, id_range_end,
+                     course, exam_date, time_slot, building, room, seat_number,
+                     is_ambiguous, raw_row)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                batch,
+            )
+            await self.conn.commit()
+            return plan_id, status, notes
+        except Exception:
+            await self.conn.rollback()
+            raise
+
+    async def approve_seat_plan(self, plan_id: int) -> SeatPlanMeta | None:
+        """Approve a pending seat plan and archive older conflicting published plans."""
+        cursor = await self.conn.execute("SELECT * FROM seat_plans WHERE id = ?", (plan_id,))
+        row = await cursor.fetchone()
+        if row is None:
+            return None
+
+        await self.conn.execute(
+            """
+            UPDATE seat_plans SET status = 'archived'
+            WHERE lower(semester) = lower(?) AND lower(exam_type) = lower(?)
+              AND status = 'published' AND id != ?
+            """,
+            (row["semester"], row["exam_type"], plan_id),
+        )
+        await self.conn.execute(
+            "UPDATE seat_plans SET status = 'published' WHERE id = ?",
+            (plan_id,),
+        )
+        await self.conn.commit()
+        return SeatPlanMeta(
+            id=row["id"],
+            semester=row["semester"],
+            exam_type=row["exam_type"],
+            source=row["source"],
+            notice_url=row["notice_url"],
+            revision_date=row["revision_date"],
+            status="published",
+            uploaded_by=row["uploaded_by"],
+            created_at=row["created_at"],
+            conflict_notes=row["conflict_notes"],
+        )
+
+    async def delete_seat_plan(self, plan_id: int) -> bool:
+        """Delete a seat plan and all of its cascaded seat assignments."""
+        cur = await self.conn.execute("DELETE FROM seat_plans WHERE id = ?", (plan_id,))
+        await self.conn.commit()
+        return cur.rowcount > 0
+
+    async def list_seat_plans(self, status: str | None = None) -> list[SeatPlanMeta]:
+        if status:
+            cursor = await self.conn.execute(
+                "SELECT * FROM seat_plans WHERE status = ? ORDER BY id DESC LIMIT 20",
+                (status,),
+            )
+        else:
+            cursor = await self.conn.execute("SELECT * FROM seat_plans ORDER BY id DESC LIMIT 20")
+        rows = await cursor.fetchall()
+        return [
+            SeatPlanMeta(
+                id=r["id"],
+                semester=r["semester"],
+                exam_type=r["exam_type"],
+                source=r["source"],
+                notice_url=r["notice_url"],
+                revision_date=r["revision_date"],
+                status=r["status"],
+                uploaded_by=r["uploaded_by"],
+                created_at=r["created_at"],
+                conflict_notes=r["conflict_notes"],
+            )
+            for r in rows
+        ]
+
+    async def find_seat_assignments(
+        self,
+        student_id: str,
+        exam_type: str | None = None,
+    ) -> list[SeatAssignment]:
+        """Find confirmed, non-ambiguous published exam seat assignments for a student ID."""
+        sid_hash = self._crypto.hash_student_id(student_id)
+        normalized_id = student_id.strip()
+
+        query = """
+            SELECT a.*, p.semester, p.exam_type, p.revision_date, p.source, p.notice_url
+            FROM seat_assignments a
+            JOIN seat_plans p ON p.id = a.plan_id
+            WHERE p.status = 'published'
+              AND a.is_ambiguous = 0
+              AND (
+                    a.student_id_hash = ?
+                 OR (a.id_range_start IS NOT NULL AND a.id_range_end IS NOT NULL)
+              )
+        """
+        params: list[Any] = [sid_hash]
+        if exam_type:
+            query += " AND lower(p.exam_type) = lower(?)"
+            params.append(_normalize_exam_type(exam_type))
+        query += " ORDER BY a.exam_date ASC, a.time_slot ASC"
+
+        cursor = await self.conn.execute(query, params)
+        rows = await cursor.fetchall()
+
+        results: list[SeatAssignment] = []
+        for r in rows:
+            matched = r["student_id_hash"] == sid_hash
+            if not matched and r["id_range_start"] and r["id_range_end"]:
+                matched = _id_in_range(normalized_id, r["id_range_start"], r["id_range_end"])
+            if matched:
+                results.append(
+                    SeatAssignment(
+                        course=r["course"],
+                        exam_date=r["exam_date"],
+                        time_slot=r["time_slot"],
+                        building=r["building"],
+                        room=r["room"],
+                        seat_number=r["seat_number"],
+                        semester=r["semester"],
+                        exam_type=r["exam_type"],
+                        revision_date=r["revision_date"],
+                        source=r["source"],
+                        notice_url=r["notice_url"],
+                    )
+                )
+        return results
+
+    # ------------------------------------------------------------------
+    # Notices Cache & Subscriptions
+    # ------------------------------------------------------------------
+
+    async def has_cached_notices(self) -> bool:
+        cursor = await self.conn.execute("SELECT 1 FROM notices_cache LIMIT 1")
+        return (await cursor.fetchone()) is not None
+
+    async def upsert_notices(self, notices: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Insert notices oldest-first so newest notices always have the highest rowid.
+
+        Returns newly discovered notices in newest-first order.
+        """
+        new_items: list[dict[str, Any]] = []
+        now = _utc_now_iso()
+        # Scraper returns newest-first; insert reversed so newest gets highest rowid
+        for item in reversed(notices):
+            cursor = await self.conn.execute("SELECT url FROM notices_cache WHERE url = ?", (item["url"],))
+            if await cursor.fetchone() is None:
+                await self.conn.execute(
+                    """
+                    INSERT INTO notices_cache (url, title, published_date, category, is_seat_plan, fetched_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item["url"],
+                        item["title"],
+                        item.get("published_date", ""),
+                        item.get("category", "General"),
+                        1 if item.get("is_seat_plan") else 0,
+                        now,
+                    ),
+                )
+                new_items.append(item)
+        await self.conn.commit()
+        new_items.reverse()
+        return new_items
+
+    async def get_recent_notices(self, limit: int = 10, keyword: str | None = None) -> list[dict[str, Any]]:
+        if keyword:
+            like = f"%{keyword.lower()}%"
+            cursor = await self.conn.execute(
+                """
+                SELECT url, title, published_date, category, is_seat_plan, fetched_at
+                FROM notices_cache
+                WHERE lower(title) LIKE ? OR lower(category) LIKE ?
+                ORDER BY rowid DESC LIMIT ?
+                """,
+                (like, like, limit),
+            )
+        else:
+            cursor = await self.conn.execute(
+                """
+                SELECT url, title, published_date, category, is_seat_plan, fetched_at
+                FROM notices_cache
+                ORDER BY rowid DESC LIMIT ?
+                """,
+                (limit,),
+            )
+        rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
+
+    async def set_notice_subscription(self, guild_id: int, channel_id: int) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO notice_subscriptions (guild_id, channel_id)
+            VALUES (?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET channel_id = excluded.channel_id
+            """,
+            (guild_id, channel_id),
+        )
+        await self.conn.commit()
+
+    async def get_notice_subscriptions(self) -> list[tuple[int, int]]:
+        cursor = await self.conn.execute("SELECT guild_id, channel_id FROM notice_subscriptions")
+        rows = await cursor.fetchall()
+        return [(int(r["guild_id"]), int(r["channel_id"])) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Dedicated Open Chat Channels per Guild
+    # ------------------------------------------------------------------
+
+    async def set_chat_channel(self, guild_id: int, channel_id: int) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO chat_channels (guild_id, channel_id)
+            VALUES (?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET channel_id = excluded.channel_id
+            """,
+            (guild_id, channel_id),
+        )
+        await self.conn.commit()
+
+    async def clear_chat_channel(self, guild_id: int) -> None:
+        await self.conn.execute("DELETE FROM chat_channels WHERE guild_id = ?", (guild_id,))
+        await self.conn.commit()
+
+    async def get_chat_channel(self, guild_id: int) -> int | None:
+        cursor = await self.conn.execute("SELECT channel_id FROM chat_channels WHERE guild_id = ?", (guild_id,))
+        row = await cursor.fetchone()
+        return int(row["channel_id"]) if row else None
+
+    # ------------------------------------------------------------------
+    # Image Generation Daily Usage Limit (UTC, with rollback on failure)
+    # ------------------------------------------------------------------
+
+    async def check_and_increment_image_usage(
+        self,
+        discord_user_id: int,
+        daily_limit: int,
+    ) -> tuple[bool, int, int]:
+        """Returns (allowed, used_after_or_current, daily_limit)."""
+        today = _utc_today_iso()
+        cursor = await self.conn.execute(
+            "SELECT count FROM image_usage WHERE discord_user_id = ? AND usage_date = ?",
+            (discord_user_id, today),
+        )
+        row = await cursor.fetchone()
+        current = int(row["count"]) if row else 0
+        if current >= daily_limit:
+            return False, current, daily_limit
+
+        new_count = current + 1
+        await self.conn.execute(
+            """
+            INSERT INTO image_usage (discord_user_id, usage_date, count)
+            VALUES (?, ?, ?)
+            ON CONFLICT(discord_user_id, usage_date) DO UPDATE SET count = excluded.count
+            """,
+            (discord_user_id, today, new_count),
+        )
+        await self.conn.commit()
+        return True, new_count, daily_limit
+
+    async def decrement_image_usage(self, discord_user_id: int) -> None:
+        """Roll back one image usage count when image generation fails."""
+        today = _utc_today_iso()
+        await self.conn.execute(
+            """
+            UPDATE image_usage
+            SET count = CASE WHEN count > 0 THEN count - 1 ELSE 0 END
+            WHERE discord_user_id = ? AND usage_date = ?
+            """,
+            (discord_user_id, today),
+        )
+        await self.conn.commit()
+
+
+def _parse_id_tuple(student_id: str) -> tuple[int, int, int] | None:
+    parts = student_id.strip().split("-")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    return int(parts[0]), int(parts[1]), int(parts[2])
+
+
+def _id_in_range(student_id: str, start_id: str, end_id: str) -> bool:
+    sid = _parse_id_tuple(student_id)
+    start = _parse_id_tuple(start_id)
+    end = _parse_id_tuple(end_id)
+    if not (sid and start and end):
+        return False
+    lo, hi = (start, end) if start <= end else (end, start)
+    return lo <= sid <= hi

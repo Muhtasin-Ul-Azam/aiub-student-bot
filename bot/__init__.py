@@ -1,0 +1,1 @@
+"""AIUB Student Bot package."""

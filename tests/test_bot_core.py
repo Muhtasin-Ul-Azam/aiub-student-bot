@@ -1,0 +1,279 @@
+"""Comprehensive automated tests for privacy, encryption, parsers, live-format scraper, branding, and database."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import discord
+import pytest
+from cryptography.fernet import Fernet
+
+from bot.branding import AIUB_LOGO_PATH, AIUB_LOGO_URL, apply_aiub_branding, truncate_lines
+from bot.cogs.ai_tutor import chunk_markdown
+from bot.cogs.student_records import _validate_cgpa
+from bot.cogs.voice import clean_text_for_tts, synthesize_speech_to_temp_mp3
+from bot.config import _parse_int
+from bot.services.aiub_scraper import AIUBNoticeScraper, detect_exam_metadata, is_seat_plan_title
+from bot.services.crypto import RecordCrypto
+from bot.services.database import Database
+from bot.services.owner_notifier import sanitize_error_text
+from bot.services.parsers import parse_grades_bytes, parse_schedule_bytes, parse_seat_plan_bytes
+from bot.services.privacy import check_ai_prompt_privacy, normalize_student_id
+
+
+def test_student_id_validation_and_unicode_dashes() -> None:
+    assert normalize_student_id("22-46001-1") == "22-46001-1"
+    assert normalize_student_id(" 23–51234–3 ") == "23-51234-3"
+    assert normalize_student_id("22 - 46001 - 2") == "22-46001-2"
+    assert normalize_student_id("22-46001-4") is None
+    assert normalize_student_id("invalid-id") is None
+
+
+def test_privacy_guardrails_block_sensitive_data() -> None:
+    assert check_ai_prompt_privacy("Explain Dijkstra's algorithm with time complexity.").allowed is True
+    assert check_ai_prompt_privacy("My ID is 22-46001-1, help me with OS.").allowed is False
+    assert check_ai_prompt_privacy("My ID is 22 – 46001 – 1").allowed is False
+    assert check_ai_prompt_privacy("Contact me at 22-46001-1@student.aiub.edu").allowed is False
+    assert check_ai_prompt_privacy("My CGPA: 3.85 and grade report attached").allowed is False
+    assert check_ai_prompt_privacy("password=mysecret for portal.aiub.edu").allowed is False
+    assert check_ai_prompt_privacy("ASP.NET_SessionId=abc123").allowed is False
+
+
+def test_parse_seat_plan_csv_column_disambiguation_and_ranges() -> None:
+    # 'Building' comes BEFORE 'Student ID' to ensure 'id' never falsely matches 'Building'
+    csv_data = (
+        "Building,Course,Date,Time Slot,Student ID,Room,Seat\n"
+        "Annex 3,CSC 2211 Algorithms,2026-10-20,09:00-11:00,22-46001-1,3104,A-12\n"
+        "Annex 2,CSC 3112 OS,2026-10-22,11:30-13:30,22-46050-1 to 22-46010-1,2201,\n"
+        "Annex 1,CSC 1101,2026-10-23,09:00-11:00,BAD-ROW,,\n"
+    ).encode("utf-8")
+
+    rows = parse_seat_plan_bytes("midterm_seat_plan.csv", csv_data)
+    assert len(rows) == 3
+    assert rows[0]["student_id"] == "22-46001-1"
+    assert rows[0]["building"] == "Annex 3"
+    assert rows[0]["seat_number"] == "A-12"
+    assert rows[0]["is_ambiguous"] is False
+
+    # Reversed range is preserved cleanly and handled in DB lookup
+    assert rows[1]["id_range_start"] == "22-46050-1"
+    assert rows[1]["id_range_end"] == "22-46010-1"
+    assert rows[1]["seat_number"] is None
+    assert rows[1]["is_ambiguous"] is False
+
+    assert rows[2]["is_ambiguous"] is True
+
+
+def test_parse_grades_and_schedule_csv_and_cgpa_validation() -> None:
+    grades_csv = (
+        "Description,Course Code,Course Title,Credits,Grade\n"
+        "Core,CSC 2211,Algorithms,3,A+\n"
+        "Core,CSC 3112,Operating Systems,3,A\n"
+        "CGPA: 3.92,,,,\n"
+    ).encode("utf-8")
+    grades = parse_grades_bytes("grades.csv", grades_csv)
+    assert grades["cgpa"] == "3.92"
+    assert len(grades["courses"]) == 2
+    assert grades["courses"][0]["credits"] == "3"  # Must not match 'Description'
+
+    sched_csv = (
+        "Course,Section,Day,Time,Room\n"
+        "Algorithms,A,Sun/Tue,08:00-09:30,DN0412\n"
+    ).encode("utf-8")
+    sched = parse_schedule_bytes("routine.csv", sched_csv)
+    assert len(sched["classes"]) == 1
+    assert sched["classes"][0]["room"] == "DN0412"
+
+    assert _validate_cgpa("3.9") == "3.90"
+    with pytest.raises(ValueError):
+        _validate_cgpa("4.5")
+    with pytest.raises(ValueError):
+        _validate_cgpa("abc")
+
+
+def test_scraper_live_aiub_notification_card_html() -> None:
+    html = """
+    <html><body>
+      <nav><a href="/offices/oce">Office of Controller of Examinations</a></nav>
+      <main>
+        <a href="/midterm-exam-seat-plan-fall-2026-27">
+          <div class="notification">
+            <div class="date-custom">10\r\n   Dec <span>2026</span></div>
+            <div class="notification-text">
+              <h2 class="title">Midterm Exam Seat Plan...</h2>
+              <p class="desc">Midterm Exam Seat Plan for Fall 2026-27\u200e</p>
+            </div>
+          </div>
+        </a>
+        <a href="/cv-submission-for-internship-of-spring-2026-27">
+          <div class="notification">
+            <div class="date-custom">09\r\n   Dec <span>2026</span></div>
+            <div class="notification-text">
+              <h2 class="title">CV Submission for Internship of Spring 2026-27</h2>
+              <p class="desc">Internship CV Submission</p>
+            </div>
+          </div>
+        </a>
+      </main>
+    </body></html>
+    """
+    notices = AIUBNoticeScraper.parse_notice_list_html(html, "https://www.aiub.edu/category/notices")
+    assert len(notices) == 2
+    # Navbar link must NOT leak into notices
+    assert all("offices/oce" not in n["url"] for n in notices)
+    # Clean whitespace and no invisible LTR marks
+    assert notices[0]["published_date"] == "10 Dec 2026"
+    assert "\u200e" not in notices[0]["title"]
+    assert notices[0]["is_seat_plan"] is True
+    assert notices[1]["url"].endswith("/cv-submission-for-internship-of-spring-2026-27")
+    assert is_seat_plan_title(notices[0]["title"]) is True
+    semester, exam_type = detect_exam_metadata(notices[0]["title"])
+    assert "Fall 2026-27" in semester
+    assert exam_type == "Midterm"
+
+
+def test_markdown_chunking_preserves_code_fences() -> None:
+    code = "```python\n" + "\n".join(f"x_{i} = {i} * 2" for i in range(120)) + "\n```"
+    chunks = chunk_markdown(code, limit=400)
+    assert len(chunks) > 2
+    for chunk in chunks:
+        assert len(chunk) <= 400
+        # Every chunk must have balanced triple backticks
+        assert chunk.count("```") % 2 == 0
+
+
+def test_branding_logo_and_config_parsing() -> None:
+    assert AIUB_LOGO_PATH.exists()
+    assert AIUB_LOGO_PATH.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+    embed = discord.Embed(title="Test")
+    apply_aiub_branding(embed, footer_text="Footer", show_thumbnail=True)
+    assert embed.author.icon_url == AIUB_LOGO_URL
+    assert embed.thumbnail.url == AIUB_LOGO_URL
+    assert embed.footer.icon_url == AIUB_LOGO_URL
+
+    truncated = truncate_lines(["line " + str(i) * 20 for i in range(50)], max_chars=200)
+    assert len(truncated) <= 200
+    assert _parse_int("", default=3, minimum=1) == 3
+    assert _parse_int("invalid", default=5, minimum=1) == 5
+
+
+@pytest.mark.asyncio
+async def test_database_ordering_reversed_range_rollback_and_delete(tmp_path: Path) -> None:
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "test.db", crypto)
+    await db.connect()
+    try:
+        # 1. Notice ordering: newest must always come back first
+        assert await db.has_cached_notices() is False
+        new_items = await db.upsert_notices(
+            [
+                {"title": "Newest Notice", "url": "https://www.aiub.edu/newest", "published_date": "10 Dec 2026"},
+                {"title": "Older Notice", "url": "https://www.aiub.edu/older", "published_date": "01 Dec 2026"},
+            ]
+        )
+        assert [n["title"] for n in new_items] == ["Newest Notice", "Older Notice"]
+        assert await db.has_cached_notices() is True
+        recent = await db.get_recent_notices(limit=2)
+        assert [n["title"] for n in recent] == ["Newest Notice", "Older Notice"]
+
+        # 2. Per-student record isolation & deletion
+        await db.set_verified_student(1001, "22-46025-1")
+        assert await db.get_verified_student_id(1001) == "22-46025-1"
+        assert await db.get_verified_student_id(2002) is None
+
+        await db.save_student_record(1001, "grades", "Fall 2026-27", {"cgpa": "3.88", "courses": []})
+        rec = await db.get_student_record(1001, "grades")
+        assert rec is not None and rec.payload["cgpa"] == "3.88"
+        assert await db.get_student_record(2002, "grades") is None
+
+        # 3. Reversed range & exam_type normalization ('Mid-Term' == 'Midterm')
+        plan1_id, status1, _ = await db.create_seat_plan(
+            semester="Fall 2026-27",
+            exam_type="Mid-Term",
+            source="AIUB Noticeboard",
+            revision_date="2026-10-15",
+            rows=[
+                {
+                    "id_range_start": "22-46040-1",
+                    "id_range_end": "22-46001-1",
+                    "course": "CSC 2211 Algorithms",
+                    "exam_date": "2026-10-20",
+                    "time_slot": "09:00-11:00",
+                    "building": "Annex 3",
+                    "room": "3104",
+                    "seat_number": None,
+                    "is_ambiguous": False,
+                }
+            ],
+            uploaded_by=999,
+            notice_url="https://www.aiub.edu/notices/midterm",
+        )
+        assert status1 == "published"
+        matches = await db.find_seat_assignments("22-46025-1", exam_type="Midterm")
+        assert len(matches) == 1
+        assert matches[0].room == "3104"
+
+        # 4. Conflicting revision -> pending_review -> admin delete OR approve
+        plan2_id, status2, _ = await db.create_seat_plan(
+            semester="Fall 2026-27",
+            exam_type="Midterm",
+            source="Bad Upload",
+            revision_date="2026-10-18",
+            rows=[{"student_id": "22-46025-1", "course": "Bad", "room": "9999", "is_ambiguous": False}],
+            uploaded_by=999,
+        )
+        assert status2 == "pending_review"
+        assert await db.delete_seat_plan(plan2_id) is True
+        assert await db.delete_seat_plan(plan2_id) is False
+
+        # 5. Daily image limit + rollback on failure
+        assert await db.check_and_increment_image_usage(1001, 2) == (True, 1, 2)
+        await db.decrement_image_usage(1001)
+        assert await db.check_and_increment_image_usage(1001, 2) == (True, 1, 2)
+        assert await db.check_and_increment_image_usage(1001, 2) == (True, 2, 2)
+        assert await db.check_and_increment_image_usage(1001, 2) == (False, 2, 2)
+
+        # 6. Delete all student data
+        rec_del, ver_del = await db.delete_all_student_data(1001)
+        assert rec_del == 1 and ver_del == 1
+        assert await db.get_student_record(1001, "grades") is None
+        assert await db.get_verified_student_id(1001) is None
+    finally:
+        await db.close()
+
+
+def test_tts_text_cleaning_and_owner_error_redaction() -> None:
+    cleaned = clean_text_for_tts("**Yo!** Check https://aiub.edu and ```python\nprint(1)\n```")
+    assert "**" not in cleaned
+    assert "https://" not in cleaned
+    assert "check the code in chat" in cleaned
+
+    # Emoji/punctuation-only text must safely fall back so Edge TTS never fails
+    assert clean_text_for_tts("😂😂😂 ...") == "Check the chat for my reply!"
+
+    redacted = sanitize_error_text("Error for student 22-46001-1 in /seat")
+    assert "22-46001-1" not in redacted
+    assert "[REDACTED-ID]" in redacted
+
+
+@pytest.mark.asyncio
+async def test_edge_tts_synthesis_and_chat_channel_db(tmp_path: Path) -> None:
+    mp3_path = await synthesize_speech_to_temp_mp3("Hey AIUB fam, welcome to voice chat!", "en-US-AriaNeural")
+    try:
+        assert mp3_path.exists()
+        assert mp3_path.stat().st_size > 1000
+    finally:
+        mp3_path.unlink(missing_ok=True)
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "chat_chan.db", crypto)
+    await db.connect()
+    try:
+        assert await db.get_chat_channel(12345) is None
+        await db.set_chat_channel(12345, 99999)
+        assert await db.get_chat_channel(12345) == 99999
+        await db.clear_chat_channel(12345)
+        assert await db.get_chat_channel(12345) is None
+    finally:
+        await db.close()

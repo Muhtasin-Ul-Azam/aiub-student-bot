@@ -1,0 +1,95 @@
+"""Typed configuration loader for the AIUB Student Bot."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+def _parse_int(raw: str | None, default: int, minimum: int = 1) -> int:
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return default
+    try:
+        return max(minimum, int(cleaned))
+    except ValueError:
+        return default
+
+
+def _parse_optional_int(raw: str | None) -> int | None:
+    cleaned = (raw or "").strip()
+    return int(cleaned) if cleaned.isdigit() else None
+
+
+def _parse_int_set(raw: str) -> frozenset[int]:
+    values: set[int] = set()
+    for part in raw.split(","):
+        cleaned = part.strip()
+        if cleaned.isdigit():
+            values.add(int(cleaned))
+    return frozenset(values)
+
+
+@dataclass(frozen=True)
+class Settings:
+    discord_token: str
+    discord_guild_id: int | None
+    owner_user_id: int | None
+    gemini_api_key: str
+    gemini_text_model: str
+    gemini_image_model: str
+    image_gen_daily_limit: int
+    voice_tts_voice: str
+    voice_idle_timeout_seconds: int
+    encryption_key: str
+    id_hash_secret: str
+    admin_role_ids: frozenset[int]
+    cr_role_ids: frozenset[int]
+    aiub_notices_url: str
+    aiub_portal_url: str
+    notice_poll_interval_minutes: int
+    database_path: Path
+    log_level: str
+
+    @property
+    def project_root(self) -> Path:
+        return Path(__file__).resolve().parent.parent
+
+    @property
+    def applications_path(self) -> Path:
+        return self.project_root / "data" / "aiub_applications.json"
+
+
+def load_settings(env_file: str | Path | None = None) -> Settings:
+    """Load settings from environment variables and optional .env file."""
+    load_dotenv(dotenv_path=env_file)
+
+    db_raw = os.getenv("DATABASE_PATH", "data/aiub_student_bot.db").strip() or "data/aiub_student_bot.db"
+    db_path = Path(db_raw)
+    if not db_path.is_absolute():
+        db_path = Path(__file__).resolve().parent.parent / db_path
+
+    return Settings(
+        discord_token=os.getenv("DISCORD_TOKEN", "").strip(),
+        discord_guild_id=_parse_optional_int(os.getenv("DISCORD_GUILD_ID")),
+        owner_user_id=_parse_optional_int(os.getenv("OWNER_USER_ID")),
+        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_text_model=os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+        gemini_image_model=os.getenv("GEMINI_IMAGE_MODEL", "imagen-3.0-generate-002").strip() or "imagen-3.0-generate-002",
+        image_gen_daily_limit=_parse_int(os.getenv("IMAGE_GEN_DAILY_LIMIT"), default=3, minimum=1),
+        voice_tts_voice=os.getenv("VOICE_TTS_VOICE", "en-US-AriaNeural").strip() or "en-US-AriaNeural",
+        voice_idle_timeout_seconds=_parse_int(os.getenv("VOICE_IDLE_TIMEOUT_SECONDS"), default=300, minimum=30),
+        encryption_key=os.getenv("ENCRYPTION_KEY", "").strip(),
+        id_hash_secret=os.getenv("ID_HASH_SECRET", "change-me-in-production").strip() or "change-me-in-production",
+        admin_role_ids=_parse_int_set(os.getenv("ADMIN_ROLE_IDS", "")),
+        cr_role_ids=_parse_int_set(os.getenv("CR_ROLE_IDS", "")),
+        aiub_notices_url=os.getenv("AIUB_NOTICES_URL", "https://www.aiub.edu/category/notices").strip()
+        or "https://www.aiub.edu/category/notices",
+        aiub_portal_url=os.getenv("AIUB_PORTAL_URL", "https://portal.aiub.edu").strip() or "https://portal.aiub.edu",
+        notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=30, minimum=5),
+        database_path=db_path,
+        log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
+    )

@@ -1,0 +1,162 @@
+"""Main Discord bot class and startup routine for the AIUB Student Bot."""
+
+from __future__ import annotations
+
+import logging
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from bot.branding import AIUB_LOGO_PATH
+from bot.config import Settings, load_settings
+from bot.services.aiub_scraper import AIUBNoticeScraper
+from bot.services.crypto import RecordCrypto
+from bot.services.database import Database
+from bot.services.gemini_service import GeminiService
+from bot.services.owner_notifier import OwnerNotifier
+
+logger = logging.getLogger(__name__)
+
+COGS = (
+    "bot.cogs.ai_tutor",
+    "bot.cogs.banner",
+    "bot.cogs.email_helper",
+    "bot.cogs.notices",
+    "bot.cogs.student_records",
+    "bot.cogs.exam_seats",
+    "bot.cogs.chat",
+    "bot.cogs.voice",
+)
+
+
+class AIUBCSEBot(commands.Bot):
+    """Modular slash-command, DM/chat, and voice-enabled Discord bot for AIUB students."""
+
+    def __init__(self, settings: Settings, *, enable_message_content: bool = True) -> None:
+        intents = discord.Intents.default()
+        intents.voice_states = True
+        intents.message_content = enable_message_content
+        super().__init__(command_prefix="!", intents=intents)
+
+        self.settings = settings
+        self.crypto = RecordCrypto(settings.encryption_key, settings.id_hash_secret)
+        self.db = Database(settings.database_path, self.crypto)
+        self.scraper = AIUBNoticeScraper(settings.aiub_notices_url)
+        self.gemini = GeminiService(
+            api_key=settings.gemini_api_key,
+            text_model=settings.gemini_text_model,
+            image_model=settings.gemini_image_model,
+        )
+        self.owner_notifier = OwnerNotifier(self)
+        self._avatar_synced = False
+
+    async def setup_hook(self) -> None:
+        await self.db.connect()
+        self.tree.on_error = self._on_app_command_error
+
+        for ext in COGS:
+            await self.load_extension(ext)
+            logger.info("Loaded cog: %s", ext)
+
+        if self.settings.discord_guild_id:
+            guild = discord.Object(id=self.settings.discord_guild_id)
+            self.tree.copy_global_to(guild=guild)
+            synced = await self.tree.sync(guild=guild)
+            logger.info("Synced %d slash commands to guild %s", len(synced), self.settings.discord_guild_id)
+        else:
+            synced = await self.tree.sync()
+            logger.info("Synced %d slash commands globally", len(synced))
+
+    async def _on_app_command_error(
+        self,
+        interaction: discord.Interaction,
+        error: app_commands.AppCommandError,
+    ) -> None:
+        cmd_name = f"/{interaction.command.name}" if interaction.command else "unknown"
+        logger.exception("Unhandled slash command error in %s", cmd_name)
+
+        if isinstance(error, app_commands.MissingPermissions):
+            message = "You do not have permission to use this command."
+        elif isinstance(error, app_commands.CommandOnCooldown):
+            message = f"Please wait {error.retry_after:.1f}s before using this command again."
+        else:
+            message = "Oops, something broke while running that command—I've notified my creator so they can fix it!"
+            await self.owner_notifier.notify_problem(
+                source=f"Slash Command {cmd_name}",
+                summary=f"Unhandled error while executing {cmd_name}.",
+                user=interaction.user,
+                guild_name=interaction.guild.name if interaction.guild else None,
+                channel_name=getattr(interaction.channel, "name", None),
+                exc=error,
+            )
+
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+        except discord.HTTPException:
+            pass
+
+    async def close(self) -> None:
+        await self.db.close()
+        await super().close()
+
+    async def on_ready(self) -> None:
+        logger.info("Logged in as %s (ID: %s)", self.user, self.user.id if self.user else "?")
+
+        # Set a friendly live Discord presence
+        try:
+            await self.change_presence(
+                activity=discord.Activity(
+                    type=discord.ActivityType.listening,
+                    name="AIUB Students • /ask & /voice-join",
+                )
+            )
+        except discord.HTTPException:
+            pass
+
+        # Pre-resolve creator/owner ID for instant problem notifications
+        await self.owner_notifier.resolve_owner()
+
+        # Update any stale server nickname still showing 'AIUB CSE Bot'
+        for guild in self.guilds:
+            me = guild.me
+            if me is not None and me.display_name == "AIUB CSE Bot":
+                try:
+                    await me.edit(nick="AIUB Student Bot")
+                    logger.info("Updated server nickname to 'AIUB Student Bot' in guild %s", guild.name)
+                except discord.HTTPException:
+                    logger.info("Could not edit server nickname in guild %s (missing Change Nickname permission).", guild.name)
+
+        # Set official AIUB logo as the bot's Discord avatar automatically if not already set
+        if not self._avatar_synced and self.user is not None and self.user.avatar is None and AIUB_LOGO_PATH.exists():
+            self._avatar_synced = True
+            try:
+                await self.user.edit(avatar=AIUB_LOGO_PATH.read_bytes())
+                logger.info("Updated bot avatar to official AIUB logo (%s)", AIUB_LOGO_PATH)
+            except discord.HTTPException:
+                logger.warning("Could not update bot avatar (possibly rate-limited); continuing.")
+
+
+def run_bot() -> None:
+    settings = load_settings()
+    logging.basicConfig(
+        level=getattr(logging, settings.log_level, logging.INFO),
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    if not settings.discord_token or settings.discord_token == "your_discord_bot_token_here":
+        raise SystemExit("DISCORD_TOKEN is missing in .env. Copy .env.example to .env and configure it first.")
+
+    try:
+        bot = AIUBCSEBot(settings, enable_message_content=True)
+        bot.run(settings.discord_token, log_handler=None)
+    except discord.errors.PrivilegedIntentsRequired:
+        logger.warning(
+            "Message Content Intent is not enabled in Discord Developer Portal yet. "
+            "Falling back to default intents (DMs, @mentions, slash commands, and voice chat still work!)."
+        )
+        bot = AIUBCSEBot(settings, enable_message_content=False)
+        bot.run(settings.discord_token, log_handler=None)

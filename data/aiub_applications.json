@@ -1,0 +1,112 @@
+[
+  {
+    "id": "aiub-portal",
+    "name": "AIUB VUES Student Portal",
+    "category": "Portal & Academics",
+    "description": "Official portal for grades, class routine, registration, financials, and official applications.",
+    "url": "https://portal.aiub.edu",
+    "keywords": ["portal", "vues", "grades", "routine", "schedule", "registration", "login"]
+  },
+  {
+    "id": "aiub-notices",
+    "name": "AIUB Official Noticeboard",
+    "category": "Notices & Exams",
+    "description": "All official university notices, academic calendars, holiday announcements, and exam seat plans.",
+    "url": "https://www.aiub.edu/category/notices",
+    "keywords": ["notice", "notices", "exam", "seat plan", "holiday", "calendar"]
+  },
+  {
+    "id": "course-add-drop",
+    "name": "Course Adding / Dropping Application",
+    "category": "Registration",
+    "description": "Submit course add/drop requests inside the AIUB Portal under Registration -> Adding/Dropping during the designated period.",
+    "url": "https://portal.aiub.edu",
+    "steps": "Log in to AIUB Portal -> Courses / Registration -> Adding/Dropping -> Follow department advisor instructions.",
+    "keywords": ["add", "drop", "course drop", "withdraw", "registration"]
+  },
+  {
+    "id": "grade-review",
+    "name": "Grade Review / Recheck Application",
+    "category": "Exams & Grades",
+    "description": "Apply for final grade review or script recheck within the official deadline posted on the AIUB Noticeboard.",
+    "url": "https://portal.aiub.edu",
+    "steps": "Log in to AIUB Portal -> Applications -> Select Grade Review / Recheck -> Pay applicable fee if required.",
+    "keywords": ["grade", "recheck", "review", "script", "marks", "result"]
+  },
+  {
+    "id": "makeup-exam",
+    "name": "Makeup / Special Exam Application",
+    "category": "Exams & Grades",
+    "description": "Request a makeup or special midterm/final exam with valid supporting documents (medical/emergency).",
+    "url": "https://portal.aiub.edu",
+    "steps": "Log in to AIUB Portal -> Applications -> Makeup / Special Exam -> Attach supporting documentation -> Submit to CSE Department / Exam Control.",
+    "keywords": ["makeup", "special exam", "missed exam", "midterm", "final", "medical"]
+  },
+  {
+    "id": "retake-repeat",
+    "name": "Course Retake / Improvement",
+    "category": "Registration",
+    "description": "Register for a retake or grade-improvement course during pre-registration or final registration on AIUB Portal.",
+    "url": "https://portal.aiub.edu",
+    "keywords": ["retake", "repeat", "improvement", "fail", "f grade"]
+  },
+  {
+    "id": "transcript-certificate",
+    "name": "Official Transcript / Provisional Certificate / Studentship Letter",
+    "category": "Registrar & Documents",
+    "description": "Apply for academic transcripts, studentship certificates, medium-of-instruction letters, or clearance.",
+    "url": "https://portal.aiub.edu",
+    "steps": "Log in to AIUB Portal -> Applications -> Transcript / Certificate Request -> Track status with Office of the Registrar.",
+    "keywords": ["transcript", "certificate", "studentship", "moi", "registrar", "clearance", "graduation"]
+  },
+  {
+    "id": "internship-thesis",
+    "name": "CSE Internship / Thesis / Capstone Registration",
+    "category": "CSE Department",
+    "description": "Guidelines and forms for FST / CSE Internship, Research Methodology, and Capstone Project.",
+    "url": "https://www.aiub.edu/faculties/fst",
+    "steps": "Check FST / CSE department notices and submit proposal forms via your supervisor or department office.",
+    "keywords": ["internship", "thesis", "capstone", "project", "fst", "cse", "supervisor"]
+  },
+  {
+    "id": "credit-transfer",
+    "name": "Course Waiver / Credit Transfer Application",
+    "category": "Admissions & Registrar",
+    "description": "Information and application process for course waivers or credit transfers.",
+    "url": "https://www.aiub.edu/admission",
+    "keywords": ["waiver", "credit transfer", "admission", "transfer"]
+  },
+  {
+    "id": "aiub-library",
+    "name": "AIUB Library & Digital Resources",
+    "category": "Campus Services",
+    "description": "Search catalog, IEEE/ACM/Springer access, and library services for CSE students.",
+    "url": "https://library.aiub.edu",
+    "keywords": ["library", "books", "ieee", "research", "papers", "journal"]
+  },
+  {
+    "id": "academic-calendar",
+    "name": "AIUB Academic Calendar",
+    "category": "Notices & Exams",
+    "description": "Key semester dates: classes start, add/drop, midterm week, final week, and holidays.",
+    "url": "https://www.aiub.edu/academic-calendar",
+    "keywords": ["calendar", "semester", "dates", "schedule", "midterm", "final", "holiday"]
+  },
+  {
+    "id": "cse-curriculum",
+    "name": "BSc in CSE Program & Course Catalog",
+    "category": "CSE Department",
+    "description": "Official AIUB BSc in Computer Science & Engineering curriculum, prerequisites, and course descriptions.",
+    "url": "https://www.aiub.edu/faculties/fst/ug-program/bachelor-of-science-in-computer-science--engineering",
+    "keywords": ["curriculum", "courses", "prerequisites", "cse", "credits", "electives", "major"]
+  },
+  {
+    "id": "exam-control",
+    "name": "Office of the Controller of Examinations",
+    "category": "Notices & Exams",
+    "description": "Contact the Exam Control Room for missing seat assignments, exam conflicts, or admit card issues.",
+    "url": "https://www.aiub.edu/contact-us",
+    "steps": "Visit the AIUB Exam Control Room (Annex / Admin Building) with your valid AIUB Student ID card and current semester registration slip.",
+    "keywords": ["exam control", "seat", "conflict", "admit card", "room", "controller"]
+  }
+]

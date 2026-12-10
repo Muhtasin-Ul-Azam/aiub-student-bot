@@ -1,0 +1,207 @@
+"""Scraper for the official AIUB noticeboard and downloadable exam seat plans."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+from urllib.parse import urljoin
+
+import aiohttp
+from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
+
+_SEAT_PLAN_KEYWORDS = (
+    "seat plan",
+    "seating plan",
+    "exam room",
+    "midterm exam",
+    "final exam",
+    "special exam",
+    "room allocation",
+)
+
+_EXAM_TYPE_RE = re.compile(r"\b(mid[\s-]?term|final|special)\b", re.IGNORECASE)
+_SEMESTER_RE = re.compile(r"\b(spring|summer|fall)\s*(?:20\d{2}(?:\s*[-–]\s*\d{2,4})?)", re.IGNORECASE)
+_INVISIBLE_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff]")
+
+
+def _clean_text(text: str) -> str:
+    stripped = _INVISIBLE_CHARS_RE.sub("", text or "")
+    return " ".join(stripped.split())
+
+
+def is_seat_plan_title(title: str) -> bool:
+    lower = title.lower()
+    return any(kw in lower for kw in _SEAT_PLAN_KEYWORDS)
+
+
+def detect_exam_metadata(title: str) -> tuple[str, str]:
+    """Infer (semester, exam_type) from a notice title when possible."""
+    sem_match = _SEMESTER_RE.search(title)
+    semester = _clean_text(sem_match.group(0)) if sem_match else "Current Semester"
+
+    exam_match = _EXAM_TYPE_RE.search(title)
+    if exam_match:
+        raw = exam_match.group(1).lower().replace("-", "").replace(" ", "")
+        exam_type = "Midterm" if raw.startswith("mid") else raw.capitalize()
+    else:
+        exam_type = "Exam"
+    return semester, exam_type
+
+
+class AIUBNoticeScraper:
+    """Fetches public notices from the official AIUB website."""
+
+    def __init__(self, notices_url: str, timeout_seconds: int = 20) -> None:
+        self.notices_url = notices_url
+        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+
+    async def fetch_notices(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Fetch latest notices from AIUB's public noticeboard."""
+        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
+        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
+            async with session.get(self.notices_url) as resp:
+                resp.raise_for_status()
+                html = await resp.text()
+
+        return self.parse_notice_list_html(html, base_url=self.notices_url, limit=limit)
+
+    @staticmethod
+    def parse_notice_list_html(html: str, base_url: str, limit: int = 20) -> list[dict[str, Any]]:
+        soup = BeautifulSoup(html, "html.parser")
+        notices: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
+
+        # Primary parser: matches live AIUB .notification cards inside <main>
+        container = soup.select_one("main") or soup
+        cards = container.select("div.notification")
+        if cards:
+            for card in cards:
+                link_el = card.find_parent("a", href=True) or card.select_one("a[href]")
+                if not link_el:
+                    continue
+                href = (link_el.get("href") or "").strip()
+                if not href or href in ("/", "#"):
+                    continue
+
+                full_url = urljoin(base_url, href).rstrip("/")
+                if full_url in seen_urls:
+                    continue
+
+                title_el = card.select_one("h2.title, h3.title, .title")
+                desc_el = card.select_one("p.desc, .desc")
+                date_el = card.select_one(".date-custom, .date")
+
+                title = _clean_text(title_el.get_text(" ", strip=True)) if title_el else ""
+                desc = _clean_text(desc_el.get_text(" ", strip=True)) if desc_el else ""
+                published_date = _clean_text(date_el.get_text(" ", strip=True)) if date_el else "Official Notice"
+
+                # Use desc when title is ellipsis-truncated and desc adds real info
+                if title.endswith("...") and desc and len(desc) > len(title):
+                    display_title = desc
+                else:
+                    display_title = title or desc
+
+                if len(display_title) < 6:
+                    continue
+
+                seen_urls.add(full_url)
+                combined_for_check = f"{title} {desc}"
+                seat_flag = is_seat_plan_title(combined_for_check)
+
+                notices.append(
+                    {
+                        "title": display_title[:240],
+                        "url": full_url,
+                        "published_date": published_date,
+                        "category": "Exam Seat Plan" if seat_flag else "AIUB Notice",
+                        "is_seat_plan": seat_flag,
+                    }
+                )
+                if len(notices) >= limit:
+                    break
+            return notices
+
+        # Fallback parser for simpler/archived HTML notice lists
+        for anchor in container.select("a[href]"):
+            href = (anchor.get("href") or "").strip()
+            title = _clean_text(anchor.get_text(" ", strip=True))
+            if not href or len(title) < 12:
+                continue
+
+            full_url = urljoin(base_url, href).rstrip("/")
+            if full_url in seen_urls or full_url == base_url.rstrip("/"):
+                continue
+
+            lower_url = full_url.lower()
+            if not (
+                "aiub.edu" in lower_url
+                and (
+                    "/notice" in lower_url
+                    or "/files/" in lower_url
+                    or lower_url.endswith(".pdf")
+                    or any(k in title.lower() for k in ("notice", "exam", "semester", "registration", "seat", "holiday"))
+                )
+            ):
+                continue
+
+            seen_urls.add(full_url)
+            parent_text = _clean_text(anchor.parent.get_text(" ", strip=True)) if anchor.parent else ""
+            date_match = re.search(
+                r"\b(?:\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})\b",
+                parent_text,
+            )
+            published_date = date_match.group(0) if date_match else "Official Notice"
+            seat_flag = is_seat_plan_title(title)
+
+            notices.append(
+                {
+                    "title": title[:240],
+                    "url": full_url,
+                    "published_date": published_date,
+                    "category": "Exam Seat Plan" if seat_flag else "AIUB Notice",
+                    "is_seat_plan": seat_flag,
+                }
+            )
+            if len(notices) >= limit:
+                break
+
+        return notices
+
+    async def find_downloadable_attachments(self, notice_url: str) -> list[tuple[str, str]]:
+        """Inspect a notice page and return list of (filename, url) for PDF/XLSX/CSV files."""
+        clean_lower = notice_url.lower().split("?")[0]
+        if clean_lower.endswith((".pdf", ".xlsx", ".csv")):
+            return [(clean_lower.rsplit("/", 1)[-1], notice_url)]
+
+        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
+        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
+            async with session.get(notice_url) as resp:
+                resp.raise_for_status()
+                html = await resp.text()
+
+        soup = BeautifulSoup(html, "html.parser")
+        container = soup.select_one("main") or soup
+        files: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for a in container.select("a[href]"):
+            href = (a.get("href") or "").strip()
+            full_url = urljoin(notice_url, href)
+            lower = full_url.lower().split("?")[0]
+            if lower.endswith((".pdf", ".xlsx", ".csv")) and full_url not in seen:
+                seen.add(full_url)
+                filename = lower.rsplit("/", 1)[-1] or "seat_plan.pdf"
+                files.append((filename, full_url))
+        return files
+
+    async def download_bytes(self, url: str, max_bytes: int = 15 * 1024 * 1024) -> bytes:
+        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
+        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
+            async with session.get(url) as resp:
+                resp.raise_for_status()
+                data = await resp.read()
+                if len(data) > max_bytes:
+                    raise ValueError("Remote attachment exceeds maximum allowed size (15 MB).")
+                return data
