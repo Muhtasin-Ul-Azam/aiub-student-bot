@@ -319,3 +319,31 @@ async def test_aiub_knowledge_base_and_dm_notice_subscribers(tmp_path: Path) -> 
         assert "academic-regulations" in ctx
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_notice_pdf_link_extraction_and_storage(tmp_path: Path) -> None:
+    html = """
+    <html><body><main>
+      <a href="/Files/Uploads/midterm-schedule.pdf">Midterm Exam Schedule PDF</a>
+      <iframe src="/Files/Uploads/seat-plan.pdf"></iframe>
+    </main></body></html>
+    """
+    links = AIUBNoticeScraper.extract_attachment_links_from_html(html, "https://www.aiub.edu/notices/exam")
+    assert len(links) == 2
+    assert links[0] == ("Midterm Exam Schedule PDF", "https://www.aiub.edu/Files/Uploads/midterm-schedule.pdf")
+    assert links[1] == ("seat-plan.pdf", "https://www.aiub.edu/Files/Uploads/seat-plan.pdf")
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "pdfs.db", crypto)
+    await db.connect()
+    try:
+        await db.upsert_notices(
+            [{"title": "Midterm Notice", "url": "https://www.aiub.edu/notices/exam", "published_date": "10 Dec 2026"}]
+        )
+        await db.update_notice_pdfs("https://www.aiub.edu/notices/exam", links)
+        recent = await db.get_recent_notices(limit=1)
+        assert len(recent[0]["pdfs"]) == 2
+        assert recent[0]["pdfs"][0]["url"].endswith("midterm-schedule.pdf")
+    finally:
+        await db.close()

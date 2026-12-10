@@ -180,20 +180,39 @@ class AIUBNoticeScraper:
         async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
             async with session.get(notice_url) as resp:
                 resp.raise_for_status()
+                ctype = (resp.headers.get("content-type") or "").lower()
+                if "application/pdf" in ctype:
+                    return [("notice.pdf", notice_url)]
                 html = await resp.text()
 
+        return self.extract_attachment_links_from_html(html, base_url=notice_url)
+
+    @staticmethod
+    def extract_attachment_links_from_html(html: str, base_url: str) -> list[tuple[str, str]]:
+        """Extract downloadable PDF/XLSX/CSV links from anchors, iframes, embeds, and objects."""
         soup = BeautifulSoup(html, "html.parser")
         container = soup.select_one("main") or soup
         files: list[tuple[str, str]] = []
         seen: set[str] = set()
+
+        candidates: list[tuple[str, str]] = []
         for a in container.select("a[href]"):
-            href = (a.get("href") or "").strip()
-            full_url = urljoin(notice_url, href)
-            lower = full_url.lower().split("?")[0]
+            candidates.append((_clean_text(a.get_text(" ", strip=True)), (a.get("href") or "").strip()))
+        for el in container.select("iframe[src], embed[src]"):
+            candidates.append(("", (el.get("src") or "").strip()))
+        for el in container.select("object[data]"):
+            candidates.append(("", (el.get("data") or "").strip()))
+
+        for label, raw_href in candidates:
+            if not raw_href:
+                continue
+            full_url = urljoin(base_url, raw_href)
+            lower = full_url.lower().split("?")[0].split("#")[0]
             if lower.endswith((".pdf", ".xlsx", ".csv")) and full_url not in seen:
                 seen.add(full_url)
-                filename = lower.rsplit("/", 1)[-1] or "seat_plan.pdf"
-                files.append((filename, full_url))
+                filename = full_url.split("?")[0].split("#")[0].rsplit("/", 1)[-1] or "notice.pdf"
+                display = label if (label and len(label) >= 4 and label.lower() != "download") else filename
+                files.append((display[:120], full_url))
         return files
 
     async def download_bytes(self, url: str, max_bytes: int = 15 * 1024 * 1024) -> bytes:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -154,6 +155,7 @@ class Database:
                 published_date TEXT NOT NULL,
                 category TEXT NOT NULL,
                 is_seat_plan INTEGER NOT NULL DEFAULT 0,
+                pdf_urls TEXT,
                 fetched_at TEXT NOT NULL
             );
 
@@ -190,6 +192,12 @@ class Database:
             """
         )
         await self.conn.commit()
+        # Safe online migration for existing DBs missing pdf_urls column
+        cur = await self.conn.execute("PRAGMA table_info(notices_cache)")
+        cols = {row["name"] for row in await cur.fetchall()}
+        if "pdf_urls" not in cols:
+            await self.conn.execute("ALTER TABLE notices_cache ADD COLUMN pdf_urls TEXT")
+            await self.conn.commit()
 
     # ------------------------------------------------------------------
     # Student Verification & Private Encrypted Records
@@ -527,12 +535,20 @@ class Database:
         new_items.reverse()
         return new_items
 
+    async def update_notice_pdfs(self, url: str, pdfs: list[tuple[str, str]]) -> None:
+        serialized = json.dumps([{"label": lbl, "url": u} for lbl, u in pdfs], ensure_ascii=False)
+        await self.conn.execute(
+            "UPDATE notices_cache SET pdf_urls = ? WHERE url = ?",
+            (serialized, url),
+        )
+        await self.conn.commit()
+
     async def get_recent_notices(self, limit: int = 10, keyword: str | None = None) -> list[dict[str, Any]]:
         if keyword:
             like = f"%{keyword.lower()}%"
             cursor = await self.conn.execute(
                 """
-                SELECT url, title, published_date, category, is_seat_plan, fetched_at
+                SELECT url, title, published_date, category, is_seat_plan, pdf_urls, fetched_at
                 FROM notices_cache
                 WHERE lower(title) LIKE ? OR lower(category) LIKE ?
                 ORDER BY rowid DESC LIMIT ?
@@ -542,14 +558,23 @@ class Database:
         else:
             cursor = await self.conn.execute(
                 """
-                SELECT url, title, published_date, category, is_seat_plan, fetched_at
+                SELECT url, title, published_date, category, is_seat_plan, pdf_urls, fetched_at
                 FROM notices_cache
                 ORDER BY rowid DESC LIMIT ?
                 """,
                 (limit,),
             )
         rows = await cursor.fetchall()
-        return [dict(r) for r in rows]
+        results: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            raw_pdfs = item.get("pdf_urls")
+            try:
+                item["pdfs"] = json.loads(raw_pdfs) if raw_pdfs else []
+            except Exception:
+                item["pdfs"] = []
+            results.append(item)
+        return results
 
     async def set_notice_subscription(self, guild_id: int, channel_id: int) -> None:
         await self.conn.execute(

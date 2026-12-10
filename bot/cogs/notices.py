@@ -213,14 +213,23 @@ class NoticesCog(commands.Cog):
         if not new_notices:
             return
 
-        # Index notice details into AIUB Knowledge Base and auto-import seat plan attachments
+        # Index notice details + PDF links into AIUB Knowledge Base & notices_cache
         excerpts: dict[str, str] = {}
+        pdfs_by_url: dict[str, list[tuple[str, str]]] = {}
         for notice in new_notices[:10]:
             excerpts[notice["url"]] = await self.bot.knowledge.index_notice_page(
                 notice["url"],
                 notice["title"],
                 notice.get("published_date", "Official Notice"),
             )
+            try:
+                attachments = await self.bot.scraper.find_downloadable_attachments(notice["url"])
+                pdf_only = [(lbl, u) for lbl, u in attachments if u.lower().split("?")[0].endswith(".pdf")]
+                if pdf_only:
+                    pdfs_by_url[notice["url"]] = pdf_only
+                    await self.bot.db.update_notice_pdfs(notice["url"], pdf_only)
+            except Exception:
+                logger.debug("Could not inspect PDF attachments for %s", notice["url"])
             if notice.get("is_seat_plan"):
                 await self._try_auto_import_seat_plan(notice)
 
@@ -229,7 +238,7 @@ class NoticesCog(commands.Cog):
             logger.info("Seeded %d initial notices silently into cache and AIUB knowledge base.", len(new_notices))
             return
 
-        await self._broadcast_new_notices(new_notices[:5], excerpts)
+        await self._broadcast_new_notices(new_notices[:5], excerpts, pdfs_by_url)
 
     @poll_notices.before_loop
     async def before_poll_notices(self) -> None:
@@ -239,8 +248,10 @@ class NoticesCog(commands.Cog):
         self,
         notices: list[dict[str, Any]],
         excerpts: dict[str, str],
+        pdfs_by_url: dict[str, list[tuple[str, str]]] | None = None,
     ) -> None:
-        """Broadcast new AIUB notices to EVERY connected server and EVERY subscribed student inbox (DM)."""
+        """Broadcast new AIUB notices (with PDF links when present) to EVERY server section & connected student inbox."""
+        pdfs_map = pdfs_by_url or {}
         embeds: list[discord.Embed] = []
         for notice in notices:
             desc = excerpts.get(notice["url"], "")
@@ -252,6 +263,16 @@ class NoticesCog(commands.Cog):
             )
             embed.add_field(name="Category", value=notice.get("category", "AIUB Notice"), inline=True)
             embed.add_field(name="Date", value=notice.get("published_date", "Official Notice"), inline=True)
+
+            notice_pdfs = pdfs_map.get(notice["url"], [])
+            if notice_pdfs:
+                pdf_lines = [f"📄 [{lbl}]({u})" for lbl, u in notice_pdfs[:6]]
+                embed.add_field(
+                    name=f"Attached PDF{'s' if len(notice_pdfs) > 1 else ''}",
+                    value=truncate_lines(pdf_lines, max_chars=1024),
+                    inline=False,
+                )
+
             apply_aiub_branding(
                 embed,
                 footer_text="Official AIUB Noticeboard • Use /dm-notices to manage inbox alerts",
@@ -357,6 +378,18 @@ class NoticesCog(commands.Cog):
                 )
 
         items = await self.bot.db.get_recent_notices(limit=8, keyword=keyword)
+        # Ensure PDF links are populated for the displayed notices
+        for item in items[:5]:
+            if not item.get("pdfs"):
+                try:
+                    attachments = await self.bot.scraper.find_downloadable_attachments(item["url"])
+                    pdf_only = [(lbl, u) for lbl, u in attachments if u.lower().split("?")[0].endswith(".pdf")]
+                    if pdf_only:
+                        await self.bot.db.update_notice_pdfs(item["url"], pdf_only)
+                        item["pdfs"] = [{"label": lbl, "url": u} for lbl, u in pdf_only]
+                except Exception:
+                    pass
+
         embed = discord.Embed(
             title="Official AIUB Notices" + (f" — Filter: `{keyword}`" if keyword else ""),
             url=self.bot.settings.aiub_notices_url,
@@ -372,7 +405,11 @@ class NoticesCog(commands.Cog):
             for item in items:
                 tag = "[Seat Plan] " if item.get("is_seat_plan") else ""
                 date_str = item.get("published_date") or ""
-                lines.append(f"• {tag}[{item['title']}]({item['url']}) — *{date_str}*")
+                pdf_suffix = ""
+                if item.get("pdfs"):
+                    pdf_links = " | ".join(f"[PDF]({p['url']})" for p in item["pdfs"][:3])
+                    pdf_suffix = f" — 📄 {pdf_links}"
+                lines.append(f"• {tag}[{item['title']}]({item['url']}) — *{date_str}*{pdf_suffix}")
             embed.description = truncate_lines(lines, max_chars=3900)
 
         apply_aiub_branding(
