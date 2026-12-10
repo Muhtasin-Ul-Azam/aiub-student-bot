@@ -145,35 +145,9 @@ class NoticesCog(commands.Cog):
         return None
 
     @commands.Cog.listener()
-    async def on_interaction(self, interaction: discord.Interaction) -> None:
-        """Auto-enroll any user who connects with the bot (unless they opted out via /dm-notices)."""
-        if interaction.user and not interaction.user.bot:
-            try:
-                await self.bot.db.ensure_dm_notice_subscriber(interaction.user.id)
-            except Exception:
-                pass
-
-    @commands.Cog.listener()
     async def on_guild_join(self, guild: discord.Guild) -> None:
-        """Automatically create the dedicated 'AIUB Student Bot' section when added to a server."""
-        notices_chan, chat_chan = await self.ensure_guild_section(guild)
-        if notices_chan is not None:
-            logger.info("Set up AIUB Student Bot section in new guild %s", guild.name)
-            try:
-                embed = discord.Embed(
-                    title="AIUB Student Bot is Ready!",
-                    description=(
-                        f"I've set up my dedicated **{BOT_CATEGORY_NAME}** section here:\n"
-                        f"• {notices_chan.mention} — Automatic live official notices from `aiub.edu`\n"
-                        + (f"• {chat_chan.mention} — Open chat with AIUB Student Bot (no `@mention` needed!)\n" if chat_chan else "")
-                        + "• Students can also **DM my inbox** directly to chat and receive official AIUB notices!"
-                    ),
-                    color=AIUB_BLUE,
-                )
-                apply_aiub_branding(embed, footer_text="Connected to aiub.edu • Notices & AIUB Knowledge Base active", show_thumbnail=True)
-                await notices_chan.send(embed=embed)
-            except discord.HTTPException:
-                pass
+        """Log guild join cleanly without creating uninvited channels (admins use /setup-aiub-section)."""
+        logger.info("Joined guild: %s (ID: %s). Admins can run /setup-aiub-section or /notices-subscribe.", guild.name, guild.id)
 
     # ------------------------------------------------------------------
     # Background Loops: AIUB Noticeboard Poller & Knowledge Base Sync
@@ -184,11 +158,6 @@ class NoticesCog(commands.Cog):
         """Periodically crawl official aiub.edu pages to keep the AIUB Knowledge Base fresh."""
         try:
             await self.bot.knowledge.sync_core_pages()
-            # Ensure every joined server has its dedicated section if permissions allow
-            for guild in list(self.bot.guilds):
-                existing_sub = dict(await self.bot.db.get_notice_subscriptions()).get(guild.id)
-                if not existing_sub:
-                    await self.ensure_guild_section(guild)
         except Exception:
             logger.exception("Error during scheduled AIUB knowledge sync")
 
@@ -331,14 +300,11 @@ class NoticesCog(commands.Cog):
             )
             embeds.append(embed)
 
-        # 1. Broadcast to every server's dedicated 'AIUB Student Bot' section (#aiub-notices)
+        # 1. Broadcast to every subscribed server's dedicated #aiub-notices channel
         servers_sent = 0
         subscribed_map = dict(await self.bot.db.get_notice_subscriptions())
         for guild in list(self.bot.guilds):
             channel = self._resolve_guild_notice_channel(guild, subscribed_map)
-            if channel is None:
-                notices_chan, _ = await self.ensure_guild_section(guild)
-                channel = notices_chan
             if channel is None:
                 continue
             sent_here = False

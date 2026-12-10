@@ -20,6 +20,7 @@ from bot.services.owner_notifier import OwnerNotifier
 logger = logging.getLogger(__name__)
 
 COGS = (
+    "bot.cogs.help",
     "bot.cogs.ai_tutor",
     "bot.cogs.banner",
     "bot.cogs.email_helper",

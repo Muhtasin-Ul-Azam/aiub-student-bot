@@ -164,9 +164,6 @@ class ChatCog(commands.Cog):
         if not should_reply or self.bot.user is None:
             return
 
-        # Enroll any user who chats with the bot (DM or server) for AIUB notice inbox alerts
-        await self.bot.db.ensure_dm_notice_subscriber(message.author.id)
-
         # Strip the bot's own @mention from the prompt cleanly
         cleaned_text = re.sub(rf"<@!?{self.bot.user.id}>", "", message.content or "").strip()
         audio_att = self._find_audio_attachment(message)
