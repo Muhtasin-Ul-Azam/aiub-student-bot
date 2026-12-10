@@ -160,7 +160,12 @@ class VoiceChatCog(commands.Cog):
                         play_error.append(err)
                     loop.call_soon_threadsafe(finished.set)
 
-                source = discord.FFmpegPCMAudio(str(tmp_path), executable=self._ffmpeg_path)
+                raw_source = discord.FFmpegPCMAudio(
+                    str(tmp_path),
+                    executable=self._ffmpeg_path,
+                    options="-vn -ar 48000 -ac 2",
+                )
+                source = discord.PCMVolumeTransformer(raw_source, volume=1.0)
                 if not vc.is_connected():
                     return False
                 if vc.is_playing():
@@ -225,10 +230,18 @@ class VoiceChatCog(commands.Cog):
 
         vc = interaction.guild.voice_client
         try:
+            fresh_connect = False
             if vc is None or not vc.is_connected():
-                vc = await target_channel.connect(timeout=20.0, self_deaf=True)
+                vc = await target_channel.connect(timeout=20.0, self_deaf=False, self_mute=False)
+                fresh_connect = True
             elif vc.channel != target_channel:
                 await vc.move_to(target_channel)
+                fresh_connect = True
+            # Ensure the bot is never shown as deafened (crossed-out headphone) or muted
+            await interaction.guild.change_voice_state(channel=target_channel, self_mute=False, self_deaf=False)
+            if fresh_connect:
+                # Allow Discord DAVE E2EE voice key exchange to settle before playing audio
+                await asyncio.sleep(0.8)
             self._last_activity[interaction.guild.id] = time.monotonic()
             return vc
         except Exception as exc:
