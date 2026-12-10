@@ -330,12 +330,14 @@ class VoiceChatCog(commands.Cog):
 
         try:
             aiub_ctx = await self.bot.knowledge.build_context_for_query(cleaned)
+            global_nick = await self.bot.db.get_bot_nickname("global") or ""
             reply = await self.bot.gemini.chat(
                 cleaned,
                 history=history,
                 for_voice=True,
                 user_name=interaction.user.display_name,
                 aiub_context=aiub_ctx,
+                bot_nickname=global_nick,
             )
             if chat_cog is not None:
                 chat_cog._append_history(vc_key, cleaned, reply)
@@ -397,12 +399,14 @@ class VoiceChatCog(commands.Cog):
         audio_bytes = await audio.read()
         mime = (audio.content_type or "audio/ogg").split(";")[0].strip()
         try:
+            global_nick = await self.bot.db.get_bot_nickname("global") or ""
             reply = await self.bot.gemini.chat_from_audio(
                 audio_bytes,
                 mime,
                 caption=(note or "").strip(),
                 for_voice=True,
                 user_name=interaction.user.display_name,
+                bot_nickname=global_nick,
             )
         except PrivacyViolationError as exc:
             await interaction.followup.send(f"Privacy protection: {exc}", ephemeral=True)

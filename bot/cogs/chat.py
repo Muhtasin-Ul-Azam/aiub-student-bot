@@ -150,10 +150,8 @@ class ChatCog(commands.Cog):
         if configured_chan and message.channel.id == configured_chan:
             return True, author_in_same_vc
 
-        # 6. Custom wake-word nickname (server nickname or personal nickname)
-        nick = await self.bot.db.get_bot_nickname(f"guild:{message.guild.id}")
-        if not nick:
-            nick = await self.bot.db.get_bot_nickname(f"user:{message.author.id}")
+        # 6. Creator-configured global wake-word nickname (same everywhere across all servers & DMs)
+        nick = await self.bot.db.get_bot_nickname("global")
         if nick and message.content:
             if re.search(rf"(?i)(?:^|\W){re.escape(nick)}(?:$|\W)", message.content):
                 return True, author_in_same_vc
@@ -180,6 +178,7 @@ class ChatCog(commands.Cog):
         conv_key = self._conv_key(message)
         display_name = getattr(message.author, "display_name", message.author.name)
 
+        global_nick = await self.bot.db.get_bot_nickname("global")
         async with self._get_conv_lock(conv_key):
             history = self._get_history(conv_key)
             async with message.channel.typing():
@@ -198,6 +197,7 @@ class ChatCog(commands.Cog):
                                 history=history,
                                 for_voice=speak_in_vc,
                                 user_name=display_name,
+                                bot_nickname=global_nick or "",
                             )
                         finally:
                             del audio_bytes
@@ -210,6 +210,7 @@ class ChatCog(commands.Cog):
                             for_voice=speak_in_vc,
                             user_name=display_name,
                             aiub_context=aiub_ctx,
+                            bot_nickname=global_nick or "",
                         )
                         self._append_history(conv_key, cleaned_text, reply)
                 except PrivacyViolationError as exc:
@@ -277,37 +278,52 @@ class ChatCog(commands.Cog):
 
     @app_commands.command(
         name="nickname",
-        description="Give the bot a custom nickname! Whenever you call it by that nickname, it will respond.",
+        description="[Creator Only] Set the global nickname students use to call the bot everywhere.",
     )
     @app_commands.describe(
-        name="The nickname to call the bot (e.g., Jarvis, Buddy). Leave empty to view current, or type 'reset' to clear.",
+        name="Global nickname (applied to all servers, voice, and DMs). Leave empty to view, or 'reset' to clear.",
     )
     async def nickname(
         self,
         interaction: discord.Interaction,
         name: str | None = None,
     ) -> None:
-        scope_key = f"guild:{interaction.guild_id}" if interaction.guild_id else f"user:{interaction.user.id}"
+        owner = await self.bot.owner_notifier.resolve_owner()
+        is_creator = owner is not None and interaction.user.id == owner.id
 
+        # Anyone can view the current nickname if no new name is provided; only the creator can change it
         if name is None or not name.strip():
-            current = await self.bot.db.get_bot_nickname(scope_key)
+            current = await self.bot.db.get_bot_nickname("global")
             if current:
                 await interaction.response.send_message(
-                    f"My current nickname here is **{current}**! Just say `{current}` in any chat I can see and I'll reply right away.",
+                    f"My global nickname everywhere is **{current}**! Just call me `{current}` in chat or VC text and I'll respond.",
                     ephemeral=True,
                 )
             else:
                 await interaction.response.send_message(
-                    "I don't have a custom nickname set here yet. Run `/nickname name:YourNickname` to give me one!",
+                    "No global nickname has been set by the creator yet.",
                     ephemeral=True,
                 )
             return
 
+        if not is_creator:
+            await interaction.response.send_message(
+                "Only the bot creator can set or change my global nickname.",
+                ephemeral=True,
+            )
+            return
+
         cleaned = name.strip()
         if cleaned.lower() in ("reset", "clear", "none"):
-            await self.bot.db.clear_bot_nickname(scope_key)
+            await self.bot.db.clear_bot_nickname("global")
+            for guild in list(self.bot.guilds):
+                if guild.me:
+                    try:
+                        await guild.me.edit(nick=None)
+                    except discord.HTTPException:
+                        pass
             await interaction.response.send_message(
-                "Cleared my custom nickname! You can still `@mention` me, reply to me, or DM me anytime.",
+                "Cleared my global nickname across all servers and DMs.",
                 ephemeral=True,
             )
             return
@@ -319,20 +335,22 @@ class ChatCog(commands.Cog):
             )
             return
 
-        await self.bot.db.set_bot_nickname(scope_key, cleaned)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await self.bot.db.set_bot_nickname("global", cleaned)
 
-        # Also update the bot's Discord server nickname if in a guild and permitted
-        nick_note = ""
-        if interaction.guild and interaction.guild.me:
-            try:
-                await interaction.guild.me.edit(nick=cleaned)
-                nick_note = " I also updated my Discord display nickname in this server!"
-            except discord.HTTPException:
-                nick_note = " (I didn't have permission to change my Discord display nickname, but I'll still answer whenever you call me that!)"
+        updated_guilds = 0
+        for guild in list(self.bot.guilds):
+            if guild.me:
+                try:
+                    await guild.me.edit(nick=cleaned)
+                    updated_guilds += 1
+                except discord.HTTPException:
+                    pass
 
-        await interaction.response.send_message(
-            f"Awesome! From now on you can call me **{cleaned}**—whenever you mention `{cleaned}` in chat (or VC text), I'll respond!{nick_note}",
-            ephemeral=False,
+        await interaction.followup.send(
+            f"Global nickname set to **{cleaned}** everywhere (all servers, voice chat, and every user's DM inbox)!\n"
+            f"• Updated display nickname in **{updated_guilds}/{len(self.bot.guilds)}** server(s).",
+            ephemeral=True,
         )
 
     @app_commands.command(

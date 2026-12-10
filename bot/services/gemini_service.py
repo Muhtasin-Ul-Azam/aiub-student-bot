@@ -126,11 +126,14 @@ class GeminiService:
         for_voice: bool = False,
         user_name: str = "friend",
         aiub_context: str = "",
+        bot_nickname: str = "",
     ) -> str:
         """Natural multi-turn casual/emotional chat for DM inbox, server channels, and voice chat."""
         self._assert_safe_inputs(message)
 
         system_instruction = _BASE_PERSONALITY + f"\nYou are currently chatting with a student named {user_name}."
+        if bot_nickname:
+            system_instruction += f"\nYour creator gave you the global nickname '{bot_nickname}', and students call you '{bot_nickname}' everywhere."
         if for_voice:
             system_instruction += (
                 "\nVOICE MODE: Your reply will be spoken out loud in a Discord voice channel! "
@@ -174,6 +177,7 @@ class GeminiService:
         history: list[tuple[str, str]] | None = None,
         for_voice: bool = True,
         user_name: str = "friend",
+        bot_nickname: str = "",
     ) -> str:
         """Understand a student's voice message / audio clip and reply with humorous, empathetic persona."""
         if caption:
@@ -184,6 +188,8 @@ class GeminiService:
             "Respond directly to what they said (and their tone/emotion!). "
             "Never repeat or store any student ID or password if someone accidentally mentions one."
         )
+        if bot_nickname:
+            system_instruction += f"\nYour creator gave you the global nickname '{bot_nickname}', and students call you '{bot_nickname}' everywhere."
         if for_voice:
             system_instruction += (
                 "\nVOICE MODE: Your reply will be spoken aloud in a Discord voice channel. "

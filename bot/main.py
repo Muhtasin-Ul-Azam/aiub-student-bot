@@ -122,13 +122,17 @@ class AIUBCSEBot(commands.Bot):
         # Pre-resolve creator/owner ID for instant problem notifications
         await self.owner_notifier.resolve_owner()
 
-        # Update any stale server nickname still showing 'AIUB CSE Bot'
+        # Sync global creator-set nickname (or fix any stale 'AIUB CSE Bot' server nickname)
+        global_nick = await self.db.get_bot_nickname("global")
         for guild in self.guilds:
             me = guild.me
-            if me is not None and me.display_name == "AIUB CSE Bot":
+            if me is None:
+                continue
+            target_nick = global_nick if global_nick else ("AIUB Student Bot" if me.display_name == "AIUB CSE Bot" else None)
+            if target_nick and me.display_name != target_nick:
                 try:
-                    await me.edit(nick="AIUB Student Bot")
-                    logger.info("Updated server nickname to 'AIUB Student Bot' in guild %s", guild.name)
+                    await me.edit(nick=target_nick)
+                    logger.info("Synced server nickname to '%s' in guild %s", target_nick, guild.name)
                 except discord.HTTPException:
                     logger.info("Could not edit server nickname in guild %s (missing Change Nickname permission).", guild.name)
 
