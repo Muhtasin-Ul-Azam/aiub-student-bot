@@ -169,6 +169,11 @@ class Database:
                 channel_id INTEGER NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS bot_nicknames (
+                scope_key TEXT PRIMARY KEY,
+                nickname TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS dm_notice_subscribers (
                 discord_user_id INTEGER PRIMARY KEY,
                 enabled INTEGER NOT NULL DEFAULT 1,
@@ -615,6 +620,30 @@ class Database:
         cursor = await self.conn.execute("SELECT channel_id FROM chat_channels WHERE guild_id = ?", (guild_id,))
         row = await cursor.fetchone()
         return int(row["channel_id"]) if row else None
+
+    # ------------------------------------------------------------------
+    # Custom Bot Wake-Word Nicknames (per-server or per-user DM)
+    # ------------------------------------------------------------------
+
+    async def set_bot_nickname(self, scope_key: str, nickname: str) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO bot_nicknames (scope_key, nickname)
+            VALUES (?, ?)
+            ON CONFLICT(scope_key) DO UPDATE SET nickname = excluded.nickname
+            """,
+            (scope_key, nickname.strip()),
+        )
+        await self.conn.commit()
+
+    async def clear_bot_nickname(self, scope_key: str) -> None:
+        await self.conn.execute("DELETE FROM bot_nicknames WHERE scope_key = ?", (scope_key,))
+        await self.conn.commit()
+
+    async def get_bot_nickname(self, scope_key: str) -> str | None:
+        cursor = await self.conn.execute("SELECT nickname FROM bot_nicknames WHERE scope_key = ?", (scope_key,))
+        row = await cursor.fetchone()
+        return str(row["nickname"]) if row else None
 
     # ------------------------------------------------------------------
     # Student Inbox (DM) Notice Subscriptions

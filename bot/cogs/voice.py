@@ -160,16 +160,35 @@ class VoiceChatCog(commands.Cog):
                         play_error.append(err)
                     loop.call_soon_threadsafe(finished.set)
 
+                # Check for server mute or stage channel suppression
+                me_voice = guild.me.voice if guild.me else None
+                if me_voice is not None and me_voice.mute:
+                    logger.warning("Bot is SERVER MUTED in guild %s — audio cannot be heard by users!", guild.name)
+                if me_voice is not None and me_voice.suppress:
+                    try:
+                        await guild.me.edit(suppress=False)
+                    except discord.HTTPException:
+                        logger.warning("Bot is SUPPRESSED in stage channel in guild %s!", guild.name)
+
                 raw_source = discord.FFmpegPCMAudio(
                     str(tmp_path),
                     executable=self._ffmpeg_path,
-                    options="-vn -ar 48000 -ac 2",
+                    options="-vn",
                 )
-                source = discord.PCMVolumeTransformer(raw_source, volume=1.0)
+                source = discord.PCMVolumeTransformer(raw_source, volume=1.5)
                 if not vc.is_connected():
                     return False
                 if vc.is_playing():
                     vc.stop()
+                dave_ver = getattr(vc._connection, "dave_protocol_version", None)
+                logger.info(
+                    "Starting voice playback in guild %s (channel=%s, dave_v=%s, muted=%s, self_deaf=%s)",
+                    guild.name,
+                    vc.channel.name if vc.channel else "?",
+                    dave_ver,
+                    me_voice.mute if me_voice else None,
+                    me_voice.self_deaf if me_voice else None,
+                )
                 vc.play(source, after=_after)
                 try:
                     await asyncio.wait_for(finished.wait(), timeout=90)
@@ -408,6 +427,50 @@ class VoiceChatCog(commands.Cog):
 
         await interaction.followup.send(f"**Voice Reply to {interaction.user.display_name}:**\n{reply[:1800]}")
         await self.speak_in_guild(interaction.guild, reply, trigger_user=interaction.user)
+
+    @app_commands.command(
+        name="voice-test",
+        description="Run a loud audio test in your voice channel and show voice diagnostics.",
+    )
+    async def voice_test(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(thinking=True)
+        vc = await self._ensure_connected_to_user_vc(interaction)
+        if vc is None or interaction.guild is None:
+            return
+
+        me_voice = interaction.guild.me.voice if interaction.guild.me else None
+        dave_ver = getattr(vc._connection, "dave_protocol_version", None)
+        test_phrase = (
+            f"Hello {interaction.user.display_name}! Audio test one, two, three! "
+            "If you can hear my voice right now, AIUB Student Bot voice chat is working loud and clear!"
+        )
+        ok = await self.speak_in_guild(interaction.guild, test_phrase, trigger_user=interaction.user)
+
+        warnings: list[str] = []
+        if me_voice and me_voice.mute:
+            warnings.append("⚠️ I am **Server Muted** — right-click me in VC and uncheck **Server Mute**!")
+        if me_voice and me_voice.suppress:
+            warnings.append("⚠️ I am **Suppressed** (Stage Channel) — invite me to speak!")
+        if not warnings:
+            warnings.append(
+                "If you still didn't hear audio, right-click **AIUB Student Bot** in the voice channel "
+                "and check that **User Volume** is at 100% and **Mute** is unchecked, and check your Discord Output Device."
+            )
+
+        embed = discord.Embed(
+            title="Voice Audio Test Complete",
+            description=(
+                f"• **Playback Succeeded:** `{ok}`\n"
+                f"• **Voice Channel:** `{vc.channel.name if vc.channel else '?'}`\n"
+                f"• **Server Muted:** `{me_voice.mute if me_voice else False}` | "
+                f"**Self Deaf:** `{me_voice.self_deaf if me_voice else False}`\n"
+                f"• **Discord DAVE E2EE Protocol:** `v{dave_ver}`\n\n"
+                + "\n".join(warnings)
+            ),
+            color=AIUB_BLUE,
+        )
+        apply_aiub_branding(embed, footer_text="AIUB Student Bot • Voice Diagnostics")
+        await interaction.followup.send(embed=embed)
 
     @app_commands.command(
         name="voice-leave",

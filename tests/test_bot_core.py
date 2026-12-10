@@ -347,3 +347,18 @@ async def test_notice_pdf_link_extraction_and_storage(tmp_path: Path) -> None:
         assert recent[0]["pdfs"][0]["url"].endswith("midterm-schedule.pdf")
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_custom_bot_nickname_storage(tmp_path: Path) -> None:
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "nick.db", crypto)
+    await db.connect()
+    try:
+        assert await db.get_bot_nickname("guild:42") is None
+        await db.set_bot_nickname("guild:42", "Jarvis")
+        assert await db.get_bot_nickname("guild:42") == "Jarvis"
+        await db.clear_bot_nickname("guild:42")
+        assert await db.get_bot_nickname("guild:42") is None
+    finally:
+        await db.close()

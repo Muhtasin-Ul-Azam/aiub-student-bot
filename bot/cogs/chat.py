@@ -150,6 +150,14 @@ class ChatCog(commands.Cog):
         if configured_chan and message.channel.id == configured_chan:
             return True, author_in_same_vc
 
+        # 6. Custom wake-word nickname (server nickname or personal nickname)
+        nick = await self.bot.db.get_bot_nickname(f"guild:{message.guild.id}")
+        if not nick:
+            nick = await self.bot.db.get_bot_nickname(f"user:{message.author.id}")
+        if nick and message.content:
+            if re.search(rf"(?i)(?:^|\W){re.escape(nick)}(?:$|\W)", message.content):
+                return True, author_in_same_vc
+
         return False, False
 
     @commands.Cog.listener()
@@ -265,6 +273,66 @@ class ChatCog(commands.Cog):
         await interaction.response.send_message(
             f"Students can now chat freely with me in {channel.mention} without needing to `@mention` me!",
             ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="nickname",
+        description="Give the bot a custom nickname! Whenever you call it by that nickname, it will respond.",
+    )
+    @app_commands.describe(
+        name="The nickname to call the bot (e.g., Jarvis, Buddy). Leave empty to view current, or type 'reset' to clear.",
+    )
+    async def nickname(
+        self,
+        interaction: discord.Interaction,
+        name: str | None = None,
+    ) -> None:
+        scope_key = f"guild:{interaction.guild_id}" if interaction.guild_id else f"user:{interaction.user.id}"
+
+        if name is None or not name.strip():
+            current = await self.bot.db.get_bot_nickname(scope_key)
+            if current:
+                await interaction.response.send_message(
+                    f"My current nickname here is **{current}**! Just say `{current}` in any chat I can see and I'll reply right away.",
+                    ephemeral=True,
+                )
+            else:
+                await interaction.response.send_message(
+                    "I don't have a custom nickname set here yet. Run `/nickname name:YourNickname` to give me one!",
+                    ephemeral=True,
+                )
+            return
+
+        cleaned = name.strip()
+        if cleaned.lower() in ("reset", "clear", "none"):
+            await self.bot.db.clear_bot_nickname(scope_key)
+            await interaction.response.send_message(
+                "Cleared my custom nickname! You can still `@mention` me, reply to me, or DM me anytime.",
+                ephemeral=True,
+            )
+            return
+
+        if len(cleaned) < 2 or len(cleaned) > 32:
+            await interaction.response.send_message(
+                "Nickname must be between 2 and 32 characters long.",
+                ephemeral=True,
+            )
+            return
+
+        await self.bot.db.set_bot_nickname(scope_key, cleaned)
+
+        # Also update the bot's Discord server nickname if in a guild and permitted
+        nick_note = ""
+        if interaction.guild and interaction.guild.me:
+            try:
+                await interaction.guild.me.edit(nick=cleaned)
+                nick_note = " I also updated my Discord display nickname in this server!"
+            except discord.HTTPException:
+                nick_note = " (I didn't have permission to change my Discord display nickname, but I'll still answer whenever you call me that!)"
+
+        await interaction.response.send_message(
+            f"Awesome! From now on you can call me **{cleaned}**—whenever you mention `{cleaned}` in chat (or VC text), I'll respond!{nick_note}",
+            ephemeral=False,
         )
 
     @app_commands.command(
