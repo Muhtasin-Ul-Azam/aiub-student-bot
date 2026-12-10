@@ -362,3 +362,31 @@ async def test_custom_bot_nickname_storage(tmp_path: Path) -> None:
         assert await db.get_bot_nickname("guild:42") is None
     finally:
         await db.close()
+
+
+def test_voice_receiver_aead_decrypt_and_wav_downsample() -> None:
+    import struct
+    import nacl.secret
+    from bot.services.voice_receiver import decrypt_rtp_aead_xchacha20_rtpsize, pcm48k_stereo_to_wav16k_mono
+
+    secret_key = b"K" * 32
+    box = nacl.secret.Aead(secret_key)
+    header = bytearray(12)
+    header[0] = 0x80  # v2, no ext
+    header[1] = 120   # Discord Opus payload type
+    struct.pack_into(">H", header, 2, 1)
+    struct.pack_into(">I", header, 4, 960)
+    struct.pack_into(">I", header, 8, 77777)
+    nonce = struct.pack(">I", 42) + b"\x00" * 20
+    opus_plain = b"\x01\x02\x03\x04\x05\x06"
+    ct = box.encrypt(opus_plain, bytes(header), nonce).ciphertext
+    packet = bytes(header) + ct + nonce[:4]
+
+    result = decrypt_rtp_aead_xchacha20_rtpsize(packet, secret_key)
+    assert result == (77777, opus_plain)
+
+    # Downsample 0.1s of 48kHz stereo PCM -> valid 16kHz mono WAV
+    pcm = struct.pack("<hh", 1000, 1000) * 4800
+    wav = pcm48k_stereo_to_wav16k_mono(pcm)
+    assert wav[:4] == b"RIFF"
+    assert len(wav) > 3000

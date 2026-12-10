@@ -222,6 +222,61 @@ class GeminiService:
         text = await asyncio.to_thread(_call)
         return text or "I heard your voice clip, but my audio brain glitched—could you try that once more?"
 
+    async def listen_in_vc(
+        self,
+        wav_bytes: bytes,
+        *,
+        user_name: str = "friend",
+        bot_nickname: str = "Zoro",
+        history: list[tuple[str, str]] | None = None,
+        aiub_context: str = "",
+    ) -> str | None:
+        """Listen to a live VC microphone utterance. Returns spoken reply if addressed, or None if [IGNORE]."""
+        nick = bot_nickname.strip() or "Zoro"
+        system_instruction = (
+            _BASE_PERSONALITY
+            + f"\nYou are currently LIVE in a Discord voice channel listening to a student named {user_name}."
+            + f"\nYour nickname is '{nick}' (students may also call you 'AIUB bot' or 'bot')."
+            + "\nCRITICAL WAKE-WORD RULE:\n"
+            + f"- Listen carefully to the audio. If the speaker is calling '{nick}' (or clearly speaking to you / asking you a question), "
+            + "reply naturally, humorously, and expressively in 1 to 4 spoken sentences (NO markdown, NO **, NO bullet lists).\n"
+            + "- If the audio is ONLY background noise, silence, coughing, or people talking to someone else without addressing you, "
+            + "output ONLY the exact token: [IGNORE]"
+        )
+        if aiub_context:
+            system_instruction += "\n\nOFFICIAL AIUB KNOWLEDGE:\n" + aiub_context
+
+        contents: list[types.Content] = []
+        for role, text in (history or [])[-6:]:
+            if check_ai_prompt_privacy(text).allowed:
+                contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
+
+        contents.append(
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"),
+                    types.Part.from_text(
+                        text=f"Listen to {user_name}'s voice in Discord VC. Reply if they addressed '{nick}' or talked to you; otherwise output [IGNORE]."
+                    ),
+                ],
+            )
+        )
+
+        def _call() -> str:
+            return self._generate_text_sync(
+                contents,
+                types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    temperature=0.7,
+                ),
+            )
+
+        raw = await asyncio.to_thread(_call)
+        if not raw or "[IGNORE]" in raw.upper():
+            return None
+        return raw.strip()
+
     async def draft_faculty_email(
         self,
         faculty_name: str,

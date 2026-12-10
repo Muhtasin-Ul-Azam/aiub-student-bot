@@ -19,6 +19,7 @@ from discord.ext import commands, tasks
 
 from bot.branding import AIUB_BLUE, apply_aiub_branding
 from bot.services.gemini_service import PrivacyViolationError
+from bot.services.voice_receiver import LiveVoiceReceiver
 
 if TYPE_CHECKING:
     from bot.main import AIUBCSEBot
@@ -73,7 +74,73 @@ class VoiceChatCog(commands.Cog):
         self.bot = bot
         self._guild_locks: dict[int, asyncio.Lock] = {}
         self._last_activity: dict[int, float] = {}
+        self._receivers: dict[int, LiveVoiceReceiver] = {}
+        self._listening_locks: dict[int, asyncio.Lock] = {}
         self._ffmpeg_path: str | None = shutil.which("ffmpeg")
+
+    def _stop_receiver(self, guild_id: int) -> None:
+        rx = self._receivers.pop(guild_id, None)
+        if rx is not None:
+            rx.stop()
+
+    def _start_receiver(self, guild: discord.Guild, vc: discord.VoiceClient) -> None:
+        self._stop_receiver(guild.id)
+
+        async def _on_utterance(user_id: int, wav_bytes: bytes) -> None:
+            await self._handle_live_mic_utterance(guild, user_id, wav_bytes)
+
+        rx = LiveVoiceReceiver(vc, _on_utterance)
+        rx.start()
+        self._receivers[guild.id] = rx
+
+    async def _handle_live_mic_utterance(self, guild: discord.Guild, user_id: int, wav_bytes: bytes) -> None:
+        """Process a decrypted live microphone utterance from a user in VC."""
+        listen_lock = self._listening_locks.setdefault(guild.id, asyncio.Lock())
+        if listen_lock.locked():
+            return  # Skip overlapping utterances while processing one
+
+        async with listen_lock:
+            vc = guild.voice_client
+            if vc is None or not vc.is_connected() or vc.is_playing():
+                return
+
+            member = guild.get_member(user_id)
+            if member is not None and member.bot:
+                return
+            user_name = member.display_name if member is not None else "friend"
+
+            global_nick = await self.bot.db.get_bot_nickname("global") or "Zoro"
+            vc_key = f"vc:{guild.id}:user:{user_id}"
+            chat_cog = self.bot.get_cog("ChatCog")
+            history = chat_cog._get_history(vc_key) if chat_cog is not None else []
+
+            try:
+                reply = await self.bot.gemini.listen_in_vc(
+                    wav_bytes,
+                    user_name=user_name,
+                    bot_nickname=global_nick,
+                    history=history,
+                )
+            except Exception as exc:
+                logger.exception("Error processing live VC mic utterance in guild %s", guild.id)
+                await self.bot.owner_notifier.notify_problem(
+                    source="Live Voice Mic Listening",
+                    summary="Failed to process live VC microphone audio.",
+                    user=member,
+                    guild_name=guild.name,
+                    exc=exc,
+                )
+                return
+
+            if not reply:
+                return
+
+            logger.info("Live VC mic reply to %s in %s: %s", user_name, guild.name, reply[:100])
+            if chat_cog is not None:
+                chat_cog._append_history(vc_key, f"[{user_name} spoke in VC]", reply)
+
+            self._last_activity[guild.id] = time.monotonic()
+            await self.speak_in_guild(guild, reply, trigger_user=member)
 
     def _get_lock(self, guild_id: int) -> asyncio.Lock:
         lock = self._guild_locks.get(guild_id)
@@ -87,6 +154,8 @@ class VoiceChatCog(commands.Cog):
 
     async def cog_unload(self) -> None:
         self.idle_voice_cleanup.cancel()
+        for gid in list(self._receivers):
+            self._stop_receiver(gid)
         for vc in list(self.bot.voice_clients):
             try:
                 await vc.disconnect(force=True)
@@ -107,6 +176,7 @@ class VoiceChatCog(commands.Cog):
             last_active = self._last_activity.get(guild_id, now)
             if (not non_bot_members and not vc.is_playing()) or ((now - last_active) > timeout and not vc.is_playing()):
                 try:
+                    self._stop_receiver(guild_id)
                     await vc.disconnect(force=False)
                     self._last_activity.pop(guild_id, None)
                     logger.info("Auto-disconnected from idle/empty voice channel in guild %s", guild_id)
@@ -268,6 +338,9 @@ class VoiceChatCog(commands.Cog):
                         break
                     await asyncio.sleep(0.2)
                 await asyncio.sleep(0.3)
+                self._start_receiver(interaction.guild, vc)
+            elif interaction.guild.id not in self._receivers:
+                self._start_receiver(interaction.guild, vc)
             self._last_activity[interaction.guild.id] = time.monotonic()
             return vc
         except Exception as exc:
@@ -495,6 +568,7 @@ class VoiceChatCog(commands.Cog):
             return
 
         vc = interaction.guild.voice_client
+        self._stop_receiver(interaction.guild.id)
         await vc.disconnect(force=False)
         self._last_activity.pop(interaction.guild.id, None)
         await interaction.response.send_message("Catch you later! Ping me anytime you want to hang out in VC again.")
