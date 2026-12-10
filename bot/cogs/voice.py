@@ -58,7 +58,7 @@ async def synthesize_speech_to_temp_mp3(text: str, voice: str) -> Path:
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
-        communicator = edge_tts.Communicate(spoken, voice=voice)
+        communicator = edge_tts.Communicate(spoken, voice=voice, rate="+4%")
         await communicator.save(str(tmp_path))
         return tmp_path
     except Exception:
@@ -181,15 +181,18 @@ class VoiceChatCog(commands.Cog):
                 if vc.is_playing():
                     vc.stop()
                 dave_ver = getattr(vc._connection, "dave_protocol_version", None)
+                can_enc = getattr(vc._connection, "can_encrypt", None)
                 logger.info(
-                    "Starting voice playback in guild %s (channel=%s, dave_v=%s, muted=%s, self_deaf=%s)",
+                    "Starting voice playback in guild %s (channel=%s, voice=%s, dave_v=%s, can_encrypt=%s, muted=%s, self_deaf=%s)",
                     guild.name,
                     vc.channel.name if vc.channel else "?",
+                    self.bot.settings.voice_tts_voice,
                     dave_ver,
+                    can_enc,
                     me_voice.mute if me_voice else None,
                     me_voice.self_deaf if me_voice else None,
                 )
-                vc.play(source, after=_after)
+                vc.play(source, after=_after, bitrate=128, signal_type="voice")
                 try:
                     await asyncio.wait_for(finished.wait(), timeout=90)
                 except asyncio.TimeoutError:
@@ -259,8 +262,12 @@ class VoiceChatCog(commands.Cog):
             # Ensure the bot is never shown as deafened (crossed-out headphone) or muted
             await interaction.guild.change_voice_state(channel=target_channel, self_mute=False, self_deaf=False)
             if fresh_connect:
-                # Allow Discord DAVE E2EE voice key exchange to settle before playing audio
-                await asyncio.sleep(0.8)
+                # Wait up to 3s for Discord DAVE E2EE key exchange (can_encrypt) to become ready
+                for _ in range(15):
+                    if getattr(vc._connection, "can_encrypt", False):
+                        break
+                    await asyncio.sleep(0.2)
+                await asyncio.sleep(0.3)
             self._last_activity[interaction.guild.id] = time.monotonic()
             return vc
         except Exception as exc:
@@ -444,9 +451,10 @@ class VoiceChatCog(commands.Cog):
 
         me_voice = interaction.guild.me.voice if interaction.guild.me else None
         dave_ver = getattr(vc._connection, "dave_protocol_version", None)
+        can_enc = getattr(vc._connection, "can_encrypt", None)
         test_phrase = (
-            f"Hello {interaction.user.display_name}! Audio test one, two, three! "
-            "If you can hear my voice right now, AIUB Student Bot voice chat is working loud and clear!"
+            f"Hey {interaction.user.display_name}! It's Zoro! Audio test one, two, three! "
+            "If you can hear my voice right now, AIUB Student Bot voice chat is officially loud and clear!"
         )
         ok = await self.speak_in_guild(interaction.guild, test_phrase, trigger_user=interaction.user)
 
@@ -457,7 +465,7 @@ class VoiceChatCog(commands.Cog):
             warnings.append("⚠️ I am **Suppressed** (Stage Channel) — invite me to speak!")
         if not warnings:
             warnings.append(
-                "If you still didn't hear audio, right-click **AIUB Student Bot** in the voice channel "
+                "If you still didn't hear audio, right-click **Zoro** in the voice channel "
                 "and check that **User Volume** is at 100% and **Mute** is unchecked, and check your Discord Output Device."
             )
 
@@ -465,10 +473,11 @@ class VoiceChatCog(commands.Cog):
             title="Voice Audio Test Complete",
             description=(
                 f"• **Playback Succeeded:** `{ok}`\n"
+                f"• **Voice Model:** `{self.bot.settings.voice_tts_voice}`\n"
                 f"• **Voice Channel:** `{vc.channel.name if vc.channel else '?'}`\n"
                 f"• **Server Muted:** `{me_voice.mute if me_voice else False}` | "
                 f"**Self Deaf:** `{me_voice.self_deaf if me_voice else False}`\n"
-                f"• **Discord DAVE E2EE Protocol:** `v{dave_ver}`\n\n"
+                f"• **Discord DAVE E2EE:** `v{dave_ver}` (encrypt ready: `{can_enc}`)\n\n"
                 + "\n".join(warnings)
             ),
             color=AIUB_BLUE,
