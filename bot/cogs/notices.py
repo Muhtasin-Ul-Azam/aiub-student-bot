@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from typing import TYPE_CHECKING, Any
 
 import discord
@@ -31,6 +32,7 @@ class NoticesCog(commands.Cog):
     def __init__(self, bot: AIUBCSEBot) -> None:
         self.bot = bot
         self._applications: list[dict[str, Any]] = self._load_applications()
+        self._startup_test_ran = False
         self.poll_notices.change_interval(minutes=bot.settings.notice_poll_interval_minutes)
 
     def _load_applications(self) -> list[dict[str, Any]]:
@@ -243,13 +245,62 @@ class NoticesCog(commands.Cog):
     @poll_notices.before_loop
     async def before_poll_notices(self) -> None:
         await self.bot.wait_until_ready()
+        if os.getenv("TEST_BROADCAST_ON_START") == "1" and not self._startup_test_ran:
+            self._startup_test_ran = True
+            await self.run_latest_notice_broadcast()
+
+    async def run_latest_notice_broadcast(self) -> tuple[int, int, str]:
+        """Ensure every server has its own AIUB Student Bot section and broadcast the latest AIUB notice everywhere."""
+        # Make sure the creator/owner is also enrolled in DM inbox notices
+        owner = await self.bot.owner_notifier.resolve_owner()
+        if owner is not None:
+            await self.bot.db.ensure_dm_notice_subscriber(owner.id)
+
+        # Ensure every joined server has the dedicated 'AIUB Student Bot' section
+        for guild in list(self.bot.guilds):
+            await self.ensure_guild_section(guild)
+
+        fetched = await self.bot.scraper.fetch_notices(limit=10)
+        if not fetched:
+            return 0, 0, "No notices found"
+        await self.bot.db.upsert_notices(fetched)
+
+        latest = fetched[0]
+        excerpt = await self.bot.knowledge.index_notice_page(
+            latest["url"],
+            latest["title"],
+            latest.get("published_date", "Official Notice"),
+        )
+        pdfs_by_url: dict[str, list[tuple[str, str]]] = {}
+        try:
+            attachments = await self.bot.scraper.find_downloadable_attachments(latest["url"])
+            pdf_only = [(lbl, u) for lbl, u in attachments if u.lower().split("?")[0].endswith(".pdf")]
+            if pdf_only:
+                pdfs_by_url[latest["url"]] = pdf_only
+                await self.bot.db.update_notice_pdfs(latest["url"], pdf_only)
+        except Exception:
+            logger.debug("Could not inspect PDF attachments for %s", latest["url"])
+
+        servers_sent, dms_sent = await self._broadcast_new_notices(
+            [latest],
+            {latest["url"]: excerpt},
+            pdfs_by_url,
+        )
+        logger.info(
+            "Latest notice broadcast complete: '%s' -> %d server(s), %d DM inbox(es), %d PDF(s).",
+            latest["title"],
+            servers_sent,
+            dms_sent,
+            len(pdfs_by_url.get(latest["url"], [])),
+        )
+        return servers_sent, dms_sent, latest["title"]
 
     async def _broadcast_new_notices(
         self,
         notices: list[dict[str, Any]],
         excerpts: dict[str, str],
         pdfs_by_url: dict[str, list[tuple[str, str]]] | None = None,
-    ) -> None:
+    ) -> tuple[int, int]:
         """Broadcast new AIUB notices (with PDF links when present) to EVERY server section & connected student inbox."""
         pdfs_map = pdfs_by_url or {}
         embeds: list[discord.Embed] = []
@@ -281,6 +332,7 @@ class NoticesCog(commands.Cog):
             embeds.append(embed)
 
         # 1. Broadcast to every server's dedicated 'AIUB Student Bot' section (#aiub-notices)
+        servers_sent = 0
         subscribed_map = dict(await self.bot.db.get_notice_subscriptions())
         for guild in list(self.bot.guilds):
             channel = self._resolve_guild_notice_channel(guild, subscribed_map)
@@ -289,13 +341,18 @@ class NoticesCog(commands.Cog):
                 channel = notices_chan
             if channel is None:
                 continue
+            sent_here = False
             for embed in embeds:
                 try:
                     await channel.send(embed=embed)
+                    sent_here = True
                 except discord.HTTPException:
                     logger.warning("Could not post notice to guild %s channel %s", guild.name, channel.id)
+            if sent_here:
+                servers_sent += 1
 
         # 2. Broadcast to every subscribed/active student inbox (DM)
+        dms_sent = 0
         dm_user_ids = await self.bot.db.get_dm_notice_subscribers()
         for uid in dm_user_ids:
             user = self.bot.get_user(uid)
@@ -304,15 +361,20 @@ class NoticesCog(commands.Cog):
                     user = await self.bot.fetch_user(uid)
                 except discord.HTTPException:
                     continue
+            sent_dm = False
             for embed in embeds:
                 try:
                     await user.send(embed=embed)
+                    sent_dm = True
                     await asyncio.sleep(0.35)
                 except discord.Forbidden:
-                    # Student has DMs closed; skip gracefully
                     break
                 except discord.HTTPException:
                     break
+            if sent_dm:
+                dms_sent += 1
+
+        return servers_sent, dms_sent
 
     async def _try_auto_import_seat_plan(self, notice: dict[str, Any]) -> None:
         """Auto-import downloadable PDF/XLSX/CSV seat plans from an official notice."""
@@ -482,6 +544,21 @@ class NoticesCog(commands.Cog):
         await self.bot.db.set_notice_subscription(interaction.guild_id, channel.id)
         await interaction.response.send_message(
             f"Subscribed {channel.mention} to automatic official AIUB noticeboard updates.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="notices-test-broadcast",
+        description="[Admin] Test-broadcast the latest official AIUB notice to every server section & connected DM inbox.",
+    )
+    @app_commands.default_permissions(manage_guild=True)
+    async def notices_test_broadcast(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        servers_sent, dms_sent, title = await self.run_latest_notice_broadcast()
+        await interaction.followup.send(
+            f"Test broadcast complete for **{title}**!\n"
+            f"• Delivered to **{servers_sent}** server section(s)\n"
+            f"• Delivered to **{dms_sent}** connected user DM inbox(es)",
             ephemeral=True,
         )
 
