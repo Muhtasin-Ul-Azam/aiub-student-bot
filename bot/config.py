@@ -89,7 +89,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         aiub_notices_url=os.getenv("AIUB_NOTICES_URL", "https://www.aiub.edu/category/notices").strip()
         or "https://www.aiub.edu/category/notices",
         aiub_portal_url=os.getenv("AIUB_PORTAL_URL", "https://portal.aiub.edu").strip() or "https://portal.aiub.edu",
-        notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=30, minimum=5),
+        notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=10, minimum=5),
         database_path=db_path,
         log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
     )

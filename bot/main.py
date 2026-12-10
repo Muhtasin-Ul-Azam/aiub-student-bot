@@ -10,6 +10,7 @@ from discord.ext import commands
 
 from bot.branding import AIUB_LOGO_PATH, set_runtime_logo_url
 from bot.config import Settings, load_settings
+from bot.services.aiub_knowledge import AIUBKnowledgeService
 from bot.services.aiub_scraper import AIUBNoticeScraper
 from bot.services.crypto import RecordCrypto
 from bot.services.database import Database
@@ -43,6 +44,7 @@ class AIUBCSEBot(commands.Bot):
         self.crypto = RecordCrypto(settings.encryption_key, settings.id_hash_secret)
         self.db = Database(settings.database_path, self.crypto)
         self.scraper = AIUBNoticeScraper(settings.aiub_notices_url)
+        self.knowledge = AIUBKnowledgeService(self.db)
         self.gemini = GeminiService(
             api_key=settings.gemini_api_key,
             text_model=settings.gemini_text_model,

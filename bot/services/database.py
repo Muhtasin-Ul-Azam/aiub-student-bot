@@ -167,6 +167,20 @@ class Database:
                 channel_id INTEGER NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS dm_notice_subscribers (
+                discord_user_id INTEGER PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS aiub_knowledge (
+                url TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                section TEXT NOT NULL,
+                content TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS image_usage (
                 discord_user_id INTEGER NOT NULL,
                 usage_date TEXT NOT NULL,
@@ -576,6 +590,103 @@ class Database:
         cursor = await self.conn.execute("SELECT channel_id FROM chat_channels WHERE guild_id = ?", (guild_id,))
         row = await cursor.fetchone()
         return int(row["channel_id"]) if row else None
+
+    # ------------------------------------------------------------------
+    # Student Inbox (DM) Notice Subscriptions
+    # ------------------------------------------------------------------
+
+    async def set_dm_notice_subscription(self, discord_user_id: int, enabled: bool) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO dm_notice_subscribers (discord_user_id, enabled, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(discord_user_id) DO UPDATE SET
+                enabled = excluded.enabled,
+                updated_at = excluded.updated_at
+            """,
+            (discord_user_id, 1 if enabled else 0, _utc_now_iso()),
+        )
+        await self.conn.commit()
+
+    async def ensure_dm_notice_subscriber(self, discord_user_id: int) -> None:
+        """Auto-enroll a DM user for AIUB notices unless they previously opted out."""
+        await self.conn.execute(
+            """
+            INSERT OR IGNORE INTO dm_notice_subscribers (discord_user_id, enabled, updated_at)
+            VALUES (?, 1, ?)
+            """,
+            (discord_user_id, _utc_now_iso()),
+        )
+        await self.conn.commit()
+
+    async def get_dm_notice_subscribers(self) -> list[int]:
+        cursor = await self.conn.execute(
+            "SELECT discord_user_id FROM dm_notice_subscribers WHERE enabled = 1"
+        )
+        rows = await cursor.fetchall()
+        return [int(r["discord_user_id"]) for r in rows]
+
+    # ------------------------------------------------------------------
+    # AIUB Official Website Knowledge Base
+    # ------------------------------------------------------------------
+
+    async def upsert_knowledge_page(self, url: str, title: str, section: str, content: str) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO aiub_knowledge (url, title, section, content, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(url) DO UPDATE SET
+                title = excluded.title,
+                section = excluded.section,
+                content = excluded.content,
+                updated_at = excluded.updated_at
+            """,
+            (url, title, section, content, _utc_now_iso()),
+        )
+        await self.conn.commit()
+
+    async def get_knowledge_stats(self) -> tuple[int, str | None]:
+        cursor = await self.conn.execute("SELECT COUNT(*) AS cnt, MAX(updated_at) AS latest FROM aiub_knowledge")
+        row = await cursor.fetchone()
+        return (int(row["cnt"]), row["latest"]) if row else (0, None)
+
+    async def search_knowledge(self, query: str, limit: int = 3) -> list[dict[str, str]]:
+        """Score and return top matching official AIUB knowledge pages for RAG context."""
+        tokens = [t.lower() for t in query.replace("?", " ").replace(",", " ").split() if len(t) >= 3]
+        if not tokens:
+            return []
+
+        cursor = await self.conn.execute("SELECT url, title, section, content FROM aiub_knowledge")
+        rows = await cursor.fetchall()
+
+        scored: list[tuple[int, dict[str, str]]] = []
+        for r in rows:
+            title_l = r["title"].lower()
+            sec_l = r["section"].lower()
+            content_l = r["content"].lower()
+            score = 0
+            for tok in tokens:
+                if tok in title_l:
+                    score += 5
+                if tok in sec_l:
+                    score += 3
+                if tok in content_l:
+                    score += 1
+            if score > 0:
+                scored.append(
+                    (
+                        score,
+                        {
+                            "url": r["url"],
+                            "title": r["title"],
+                            "section": r["section"],
+                            "content": r["content"],
+                        },
+                    )
+                )
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [item[1] for item in scored[:limit]]
 
     # ------------------------------------------------------------------
     # Image Generation Daily Usage Limit (UTC, with rollback on failure)

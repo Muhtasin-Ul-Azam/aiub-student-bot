@@ -1,7 +1,8 @@
-"""AIUB official noticeboard monitor and AIUB applications/forms finder."""
+"""AIUB official noticeboard monitor, server section setup, DM/server notice broadcasting, and AIUB knowledge sync."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import TYPE_CHECKING, Any
@@ -19,9 +20,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+BOT_CATEGORY_NAME = "AIUB Student Bot"
+NOTICES_CHANNEL_NAME = "aiub-notices"
+CHAT_CHANNEL_NAME = "aiub-student-chat"
+
 
 class NoticesCog(commands.Cog):
-    """Monitors AIUB official notices and helps students find AIUB applications/forms."""
+    """Monitors AIUB official notices, broadcasts to every server & student inbox, and syncs AIUB knowledge."""
 
     def __init__(self, bot: AIUBCSEBot) -> None:
         self.bot = bot
@@ -37,59 +42,244 @@ class NoticesCog(commands.Cog):
 
     async def cog_load(self) -> None:
         self.poll_notices.start()
+        self.sync_knowledge_loop.start()
 
     async def cog_unload(self) -> None:
         self.poll_notices.cancel()
+        self.sync_knowledge_loop.cancel()
 
-    @tasks.loop(minutes=30)
+    # ------------------------------------------------------------------
+    # Dedicated "AIUB Student Bot" Section Auto-Setup per Server
+    # ------------------------------------------------------------------
+
+    async def ensure_guild_section(self, guild: discord.Guild) -> tuple[discord.TextChannel | None, discord.TextChannel | None]:
+        """Ensure the guild has a dedicated 'AIUB Student Bot' category with notices & chat channels."""
+        me = guild.me
+        if me is None:
+            return None, None
+
+        notices_chan: discord.TextChannel | None = None
+        chat_chan: discord.TextChannel | None = None
+
+        category = discord.utils.find(
+            lambda c: c.name.lower() == BOT_CATEGORY_NAME.lower(),
+            guild.categories,
+        )
+
+        if me.guild_permissions.manage_channels:
+            try:
+                if category is None:
+                    category = await guild.create_category(
+                        BOT_CATEGORY_NAME,
+                        reason="AIUB Student Bot dedicated section setup",
+                    )
+
+                notices_chan = discord.utils.find(
+                    lambda ch: ch.name.lower() == NOTICES_CHANNEL_NAME,
+                    category.text_channels,
+                )
+                if notices_chan is None:
+                    notices_chan = await guild.create_text_channel(
+                        NOTICES_CHANNEL_NAME,
+                        category=category,
+                        topic="Automatic official notices from aiub.edu powered by AIUB Student Bot.",
+                        reason="AIUB Student Bot dedicated notices channel",
+                    )
+
+                chat_chan = discord.utils.find(
+                    lambda ch: ch.name.lower() == CHAT_CHANNEL_NAME,
+                    category.text_channels,
+                )
+                if chat_chan is None:
+                    chat_chan = await guild.create_text_channel(
+                        CHAT_CHANNEL_NAME,
+                        category=category,
+                        topic="Chat freely with AIUB Student Bot — ask about AIUB, courses, exams, or just hang out!",
+                        reason="AIUB Student Bot dedicated chat channel",
+                    )
+            except discord.HTTPException:
+                logger.warning("Could not create AIUB Student Bot section in guild %s", guild.name)
+
+        if notices_chan is not None:
+            await self.bot.db.set_notice_subscription(guild.id, notices_chan.id)
+        if chat_chan is not None:
+            await self.bot.db.set_chat_channel(guild.id, chat_chan.id)
+
+        return notices_chan, chat_chan
+
+    def _resolve_guild_notice_channel(
+        self,
+        guild: discord.Guild,
+        subscribed_map: dict[int, int],
+    ) -> discord.TextChannel | None:
+        """Find the best writable channel in a guild for posting official AIUB notices."""
+        me = guild.me
+        if me is None:
+            return None
+
+        def _can_send(ch: discord.abc.GuildChannel | None) -> bool:
+            if not isinstance(ch, discord.TextChannel):
+                return False
+            perms = ch.permissions_for(me)
+            return perms.send_messages and perms.embed_links
+
+        # 1. Explicit subscription (including auto-created #aiub-notices)
+        sub_id = subscribed_map.get(guild.id)
+        if sub_id:
+            ch = guild.get_channel(sub_id)
+            if _can_send(ch):
+                return ch  # type: ignore[return-value]
+
+        # 2. Existing channel named aiub-notices / notices / announcements
+        for candidate_name in (NOTICES_CHANNEL_NAME, "notices", "aiub-notice", "announcements"):
+            ch = discord.utils.find(lambda c: c.name.lower() == candidate_name, guild.text_channels)
+            if _can_send(ch):
+                return ch
+
+        # 3. Server system channel fallback
+        if _can_send(guild.system_channel):
+            return guild.system_channel
+
+        return None
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        """Automatically create the dedicated 'AIUB Student Bot' section when added to a server."""
+        notices_chan, chat_chan = await self.ensure_guild_section(guild)
+        if notices_chan is not None:
+            logger.info("Set up AIUB Student Bot section in new guild %s", guild.name)
+            try:
+                embed = discord.Embed(
+                    title="AIUB Student Bot is Ready!",
+                    description=(
+                        f"I've set up my dedicated **{BOT_CATEGORY_NAME}** section here:\n"
+                        f"• {notices_chan.mention} — Automatic live official notices from `aiub.edu`\n"
+                        + (f"• {chat_chan.mention} — Open chat with AIUB Student Bot (no `@mention` needed!)\n" if chat_chan else "")
+                        + "• Students can also **DM my inbox** directly to chat and receive official AIUB notices!"
+                    ),
+                    color=AIUB_BLUE,
+                )
+                apply_aiub_branding(embed, footer_text="Connected to aiub.edu • Notices & AIUB Knowledge Base active", show_thumbnail=True)
+                await notices_chan.send(embed=embed)
+            except discord.HTTPException:
+                pass
+
+    # ------------------------------------------------------------------
+    # Background Loops: AIUB Noticeboard Poller & Knowledge Base Sync
+    # ------------------------------------------------------------------
+
+    @tasks.loop(hours=12)
+    async def sync_knowledge_loop(self) -> None:
+        """Periodically crawl official aiub.edu pages to keep the AIUB Knowledge Base fresh."""
+        try:
+            await self.bot.knowledge.sync_core_pages()
+            # Ensure every joined server has its dedicated section if permissions allow
+            for guild in list(self.bot.guilds):
+                existing_sub = dict(await self.bot.db.get_notice_subscriptions()).get(guild.id)
+                if not existing_sub:
+                    await self.ensure_guild_section(guild)
+        except Exception:
+            logger.exception("Error during scheduled AIUB knowledge sync")
+
+    @sync_knowledge_loop.before_loop
+    async def before_sync_knowledge_loop(self) -> None:
+        await self.bot.wait_until_ready()
+
+    @tasks.loop(minutes=10)
     async def poll_notices(self) -> None:
-        """Periodically check AIUB's official noticeboard for new notices and exam seat plans."""
+        """Periodically check AIUB's official noticeboard, index new notices, and broadcast to servers + inboxes."""
         try:
             already_seeded = await self.bot.db.has_cached_notices()
             fetched = await self.bot.scraper.fetch_notices(limit=20)
             new_notices = await self.bot.db.upsert_notices(fetched)
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to poll AIUB noticeboard")
+            await self.bot.owner_notifier.notify_problem(
+                source="AIUB Noticeboard Poller",
+                summary="Scheduled poll of aiub.edu/category/notices failed.",
+                exc=exc,
+            )
             return
 
         if not new_notices:
             return
 
-        # Attempt automatic import for newly posted exam seat plan notices
-        for notice in new_notices:
+        # Index notice details into AIUB Knowledge Base and auto-import seat plan attachments
+        excerpts: dict[str, str] = {}
+        for notice in new_notices[:10]:
+            excerpts[notice["url"]] = await self.bot.knowledge.index_notice_page(
+                notice["url"],
+                notice["title"],
+                notice.get("published_date", "Official Notice"),
+            )
             if notice.get("is_seat_plan"):
                 await self._try_auto_import_seat_plan(notice)
 
-        # Avoid spamming historical notices on the very first seed run
+        # Avoid spamming 20 historical notices on the very first seed run
         if not already_seeded:
-            logger.info("Seeded %d initial notices silently.", len(new_notices))
+            logger.info("Seeded %d initial notices silently into cache and AIUB knowledge base.", len(new_notices))
             return
 
-        subs = await self.bot.db.get_notice_subscriptions()
-        if not subs:
-            return
-
-        for _, channel_id in subs:
-            channel = self.bot.get_channel(channel_id)
-            if not isinstance(channel, discord.TextChannel):
-                continue
-            for notice in new_notices[:5]:
-                embed = discord.Embed(
-                    title=notice["title"][:256],
-                    url=notice["url"],
-                    color=discord.Color.gold() if notice.get("is_seat_plan") else AIUB_BLUE,
-                )
-                embed.add_field(name="Category", value=notice.get("category", "AIUB Notice"), inline=True)
-                embed.add_field(name="Date", value=notice.get("published_date", "Official Notice"), inline=True)
-                apply_aiub_branding(embed, footer_text="Official AIUB Noticeboard", show_thumbnail=True)
-                try:
-                    await channel.send(embed=embed)
-                except discord.HTTPException:
-                    logger.warning("Could not post notice to channel %s", channel_id)
+        await self._broadcast_new_notices(new_notices[:5], excerpts)
 
     @poll_notices.before_loop
     async def before_poll_notices(self) -> None:
         await self.bot.wait_until_ready()
+
+    async def _broadcast_new_notices(
+        self,
+        notices: list[dict[str, Any]],
+        excerpts: dict[str, str],
+    ) -> None:
+        """Broadcast new AIUB notices to EVERY connected server and EVERY subscribed student inbox (DM)."""
+        embeds: list[discord.Embed] = []
+        for notice in notices:
+            desc = excerpts.get(notice["url"], "")
+            embed = discord.Embed(
+                title=notice["title"][:256],
+                url=notice["url"],
+                description=(desc[:320] + "…") if len(desc) > 320 else (desc or None),
+                color=discord.Color.gold() if notice.get("is_seat_plan") else AIUB_BLUE,
+            )
+            embed.add_field(name="Category", value=notice.get("category", "AIUB Notice"), inline=True)
+            embed.add_field(name="Date", value=notice.get("published_date", "Official Notice"), inline=True)
+            apply_aiub_branding(
+                embed,
+                footer_text="Official AIUB Noticeboard • Use /dm-notices to manage inbox alerts",
+                show_thumbnail=True,
+            )
+            embeds.append(embed)
+
+        # 1. Broadcast to every server the bot is in
+        subscribed_map = dict(await self.bot.db.get_notice_subscriptions())
+        for guild in list(self.bot.guilds):
+            channel = self._resolve_guild_notice_channel(guild, subscribed_map)
+            if channel is None:
+                continue
+            for embed in embeds:
+                try:
+                    await channel.send(embed=embed)
+                except discord.HTTPException:
+                    logger.warning("Could not post notice to guild %s channel %s", guild.name, channel.id)
+
+        # 2. Broadcast to every subscribed/active student inbox (DM)
+        dm_user_ids = await self.bot.db.get_dm_notice_subscribers()
+        for uid in dm_user_ids:
+            user = self.bot.get_user(uid)
+            if user is None:
+                try:
+                    user = await self.bot.fetch_user(uid)
+                except discord.HTTPException:
+                    continue
+            for embed in embeds:
+                try:
+                    await user.send(embed=embed)
+                    await asyncio.sleep(0.35)
+                except discord.Forbidden:
+                    # Student has DMs closed; skip gracefully
+                    break
+                except discord.HTTPException:
+                    break
 
     async def _try_auto_import_seat_plan(self, notice: dict[str, Any]) -> None:
         """Auto-import downloadable PDF/XLSX/CSV seat plans from an official notice."""
@@ -122,6 +312,10 @@ class NoticesCog(commands.Cog):
                 )
         except Exception:
             logger.exception("Auto-import failed for seat plan notice: %s", notice.get("url"))
+
+    # ------------------------------------------------------------------
+    # Slash Commands
+    # ------------------------------------------------------------------
 
     @app_commands.command(name="notices", description="View the latest official notices from AIUB.")
     @app_commands.describe(
@@ -177,8 +371,53 @@ class NoticesCog(commands.Cog):
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(
+        name="dm-notices",
+        description="Turn automatic AIUB official notice alerts in your DM inbox ON or OFF.",
+    )
+    @app_commands.describe(enabled="True to receive new AIUB notices in your DM inbox, False to mute them.")
+    async def dm_notices(self, interaction: discord.Interaction, enabled: bool = True) -> None:
+        await self.bot.db.set_dm_notice_subscription(interaction.user.id, enabled)
+        if enabled:
+            await interaction.response.send_message(
+                "You're subscribed! Whenever AIUB posts a new official notice on `aiub.edu`, I'll send it straight to your DM inbox.",
+                ephemeral=True,
+            )
+        else:
+            await interaction.response.send_message(
+                "Muted DM notice alerts for your inbox. You can re-enable them anytime with `/dm-notices enabled:True`.",
+                ephemeral=True,
+            )
+
+    @app_commands.command(
+        name="setup-aiub-section",
+        description="[Admin] Create the dedicated 'AIUB Student Bot' section (#aiub-notices & #aiub-student-chat).",
+    )
+    @app_commands.default_permissions(manage_guild=True)
+    async def setup_aiub_section(self, interaction: discord.Interaction) -> None:
+        if interaction.guild is None:
+            await interaction.response.send_message("This command can only be used inside a server.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        notices_chan, chat_chan = await self.ensure_guild_section(interaction.guild)
+        if notices_chan is None:
+            await interaction.followup.send(
+                "I need the **Manage Channels** permission to create the dedicated `AIUB Student Bot` section automatically. "
+                "Alternatively, use `/notices-subscribe` and `/chat-channel` to point me to existing channels!",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.followup.send(
+            f"Dedicated **{BOT_CATEGORY_NAME}** section is ready!\n"
+            f"• Official AIUB notices → {notices_chan.mention}\n"
+            + (f"• Open AIUB Student Bot chat → {chat_chan.mention}" if chat_chan else ""),
+            ephemeral=True,
+        )
+
+    @app_commands.command(
         name="notices-subscribe",
-        description="[Admin] Set a channel to receive automatic official AIUB notice updates.",
+        description="[Admin] Set a specific channel to receive automatic official AIUB notice updates.",
     )
     @app_commands.describe(channel="Text channel where new AIUB notices should be posted.")
     @app_commands.default_permissions(manage_guild=True)
@@ -194,6 +433,29 @@ class NoticesCog(commands.Cog):
         await self.bot.db.set_notice_subscription(interaction.guild_id, channel.id)
         await interaction.response.send_message(
             f"Subscribed {channel.mention} to automatic official AIUB noticeboard updates.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="aiub-sync",
+        description="[Admin] Crawl and refresh the bot's AIUB official website & notice knowledge base now.",
+    )
+    @app_commands.default_permissions(manage_guild=True)
+    async def aiub_sync(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        pages_synced = await self.bot.knowledge.sync_core_pages()
+        fetched = await self.bot.scraper.fetch_notices(limit=20)
+        await self.bot.db.upsert_notices(fetched)
+        for notice in fetched[:8]:
+            await self.bot.knowledge.index_notice_page(
+                notice["url"],
+                notice["title"],
+                notice.get("published_date", "Official Notice"),
+            )
+        total_pages, latest = await self.bot.db.get_knowledge_stats()
+        await interaction.followup.send(
+            f"Synced **{pages_synced}** core `aiub.edu` pages and indexed latest notices.\n"
+            f"Total AIUB Knowledge Base entries: **{total_pages}** (last updated: `{latest or 'now'}`).",
             ephemeral=True,
         )
 

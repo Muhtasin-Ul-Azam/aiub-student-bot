@@ -91,7 +91,12 @@ class AITutorCog(commands.Cog):
 
         await interaction.response.defer(ephemeral=private, thinking=True)
         try:
-            answer = await self.bot.gemini.ask_tutor(question=cleaned, step_by_step=False)
+            aiub_ctx = await self.bot.knowledge.build_context_for_query(cleaned)
+            answer = await self.bot.gemini.ask_tutor(
+                question=cleaned,
+                step_by_step=False,
+                aiub_context=aiub_ctx,
+            )
         except PrivacyViolationError as exc:
             await interaction.followup.send(f"Privacy protection: {exc}", ephemeral=True)
             return
@@ -148,10 +153,12 @@ class AITutorCog(commands.Cog):
 
         await interaction.response.defer(ephemeral=private, thinking=True)
         try:
+            aiub_ctx = await self.bot.knowledge.build_context_for_query(cleaned)
             answer = await self.bot.gemini.ask_tutor(
                 question=cleaned,
                 topic=topic.value,
                 step_by_step=True,
+                aiub_context=aiub_ctx,
             )
         except PrivacyViolationError as exc:
             await interaction.followup.send(f"Privacy protection: {exc}", ephemeral=True)

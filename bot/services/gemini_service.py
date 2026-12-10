@@ -82,8 +82,14 @@ class GeminiService:
             if not check.allowed:
                 raise PrivacyViolationError(check.reason or "Sensitive personal data detected.")
 
-    async def ask_tutor(self, question: str, topic: str | None = None, step_by_step: bool = True) -> str:
-        """Answer CSE theoretical, analytical, programming, or math questions with warm personality."""
+    async def ask_tutor(
+        self,
+        question: str,
+        topic: str | None = None,
+        step_by_step: bool = True,
+        aiub_context: str = "",
+    ) -> str:
+        """Answer academic, analytical, programming, or AIUB questions with warm personality."""
         self._assert_safe_inputs(question, topic or "")
 
         system_instruction = _BASE_PERSONALITY + (
@@ -92,6 +98,11 @@ class GeminiService:
         )
         if not step_by_step:
             system_instruction += " Keep the reply punchy, conversational, and fun to read."
+        if aiub_context:
+            system_instruction += (
+                "\n\nOFFICIAL AIUB WEBSITE & NOTICE KNOWLEDGE (use this authoritative info when answering AIUB questions):\n"
+                + aiub_context
+            )
 
         prompt = f"Topic: {topic}\n\nQuestion: {question}" if topic else question
 
@@ -114,6 +125,7 @@ class GeminiService:
         history: list[tuple[str, str]] | None = None,
         for_voice: bool = False,
         user_name: str = "friend",
+        aiub_context: str = "",
     ) -> str:
         """Natural multi-turn casual/emotional chat for DM inbox, server channels, and voice chat."""
         self._assert_safe_inputs(message)
@@ -127,6 +139,11 @@ class GeminiService:
             )
         else:
             system_instruction += " Keep formatting clean for Discord chat."
+        if aiub_context:
+            system_instruction += (
+                "\n\nOFFICIAL AIUB WEBSITE & NOTICE KNOWLEDGE (use this authoritative info if relevant to what the student asked):\n"
+                + aiub_context
+            )
 
         contents: list[types.Content] = []
         for role, text in (history or [])[-12:]:

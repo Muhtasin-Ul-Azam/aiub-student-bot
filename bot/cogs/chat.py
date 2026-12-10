@@ -99,8 +99,9 @@ class ChatCog(commands.Cog):
         if message.content.strip().startswith("!"):
             return False, False
 
-        # 1. Direct Message (Inbox) — always respond!
+        # 1. Direct Message (Inbox) — always respond and auto-enroll for AIUB notice alerts!
         if message.guild is None:
+            await self.bot.db.ensure_dm_notice_subscriber(message.author.id)
             return True, False
 
         # Check bot send permissions in this server channel
@@ -191,11 +192,13 @@ class ChatCog(commands.Cog):
                             del audio_bytes
                         self._append_history(conv_key, cleaned_text or "[voice message]", reply)
                     else:
+                        aiub_ctx = await self.bot.knowledge.build_context_for_query(cleaned_text)
                         reply = await self.bot.gemini.chat(
                             cleaned_text,
                             history=history,
                             for_voice=speak_in_vc,
                             user_name=display_name,
+                            aiub_context=aiub_ctx,
                         )
                         self._append_history(conv_key, cleaned_text, reply)
                 except PrivacyViolationError as exc:

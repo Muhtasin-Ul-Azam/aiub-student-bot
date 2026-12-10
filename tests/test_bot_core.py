@@ -277,3 +277,45 @@ async def test_edge_tts_synthesis_and_chat_channel_db(tmp_path: Path) -> None:
         assert await db.get_chat_channel(12345) is None
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_aiub_knowledge_base_and_dm_notice_subscribers(tmp_path: Path) -> None:
+    from bot.services.aiub_knowledge import AIUBKnowledgeService, extract_clean_page_text
+
+    title, text = extract_clean_page_text(
+        "<html><head><title>Academic Regulations | AIUB</title></head>"
+        "<body><nav>Menu</nav><main><h1>Grading</h1><p>A+ is 4.00 at AIUB Kuratoli campus.</p></main>"
+        "<footer>Footer</footer></body></html>"
+    )
+    assert "AIUB" in title
+    assert "Menu" not in text
+    assert "4.00" in text
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "kb.db", crypto)
+    await db.connect()
+    try:
+        # Auto-enroll DM user, then verify opt-out is respected
+        await db.ensure_dm_notice_subscriber(5001)
+        assert 5001 in await db.get_dm_notice_subscribers()
+        await db.set_dm_notice_subscription(5001, False)
+        await db.ensure_dm_notice_subscriber(5001)
+        assert 5001 not in await db.get_dm_notice_subscribers()
+
+        # Knowledge base upsert, search, and RAG context
+        await db.upsert_knowledge_page(
+            "https://www.aiub.edu/academic-regulations",
+            "Academic Regulations | AIUB",
+            "Academic Regulations & Grading",
+            "A+ is 4.00 CGPA at AIUB Kuratoli campus in Dhaka.",
+        )
+        count, latest = await db.get_knowledge_stats()
+        assert count == 1 and latest is not None
+
+        kb = AIUBKnowledgeService(db)
+        ctx = await kb.build_context_for_query("What is AIUB grading scale for A+?")
+        assert "4.00" in ctx
+        assert "academic-regulations" in ctx
+    finally:
+        await db.close()

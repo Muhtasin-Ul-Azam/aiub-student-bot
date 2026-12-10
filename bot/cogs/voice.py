@@ -297,11 +297,13 @@ class VoiceChatCog(commands.Cog):
         history = chat_cog._get_history(vc_key) if chat_cog is not None else []
 
         try:
+            aiub_ctx = await self.bot.knowledge.build_context_for_query(cleaned)
             reply = await self.bot.gemini.chat(
                 cleaned,
                 history=history,
                 for_voice=True,
                 user_name=interaction.user.display_name,
+                aiub_context=aiub_ctx,
             )
             if chat_cog is not None:
                 chat_cog._append_history(vc_key, cleaned, reply)
