@@ -143,6 +143,15 @@ class NoticesCog(commands.Cog):
         return None
 
     @commands.Cog.listener()
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        """Auto-enroll any user who connects with the bot (unless they opted out via /dm-notices)."""
+        if interaction.user and not interaction.user.bot:
+            try:
+                await self.bot.db.ensure_dm_notice_subscriber(interaction.user.id)
+            except Exception:
+                pass
+
+    @commands.Cog.listener()
     async def on_guild_join(self, guild: discord.Guild) -> None:
         """Automatically create the dedicated 'AIUB Student Bot' section when added to a server."""
         notices_chan, chat_chan = await self.ensure_guild_section(guild)
@@ -250,10 +259,13 @@ class NoticesCog(commands.Cog):
             )
             embeds.append(embed)
 
-        # 1. Broadcast to every server the bot is in
+        # 1. Broadcast to every server's dedicated 'AIUB Student Bot' section (#aiub-notices)
         subscribed_map = dict(await self.bot.db.get_notice_subscriptions())
         for guild in list(self.bot.guilds):
             channel = self._resolve_guild_notice_channel(guild, subscribed_map)
+            if channel is None:
+                notices_chan, _ = await self.ensure_guild_section(guild)
+                channel = notices_chan
             if channel is None:
                 continue
             for embed in embeds:
