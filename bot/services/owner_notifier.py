@@ -106,7 +106,9 @@ class OwnerNotifier:
             tb_lines = traceback.format_exception(type(exc), exc, exc.__traceback__)
             tb_text = sanitize_error_text("".join(tb_lines))
             if len(tb_text) > 950:
-                tb_text = tb_text[-950:]
+                sliced = tb_text[-950:]
+                nl = sliced.find("\n")
+                tb_text = sliced[nl + 1 :] if nl != -1 else sliced
             embed.add_field(name=f"Error ({exc_type})", value=f"```py\n{tb_text}\n```", inline=False)
 
         apply_aiub_branding(embed, footer_text="AIUB Student Bot • Automatic Creator Problem Alert")

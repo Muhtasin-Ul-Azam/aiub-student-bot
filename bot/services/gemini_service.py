@@ -42,6 +42,9 @@ _BASE_PERSONALITY = (
 )
 
 
+_TEXT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash")
+
+
 class GeminiService:
     """Wrapper around the official google-genai SDK."""
 
@@ -51,6 +54,27 @@ class GeminiService:
         self._client = genai.Client(api_key=api_key)
         self.text_model = text_model
         self.image_model = image_model
+
+    def _generate_text_sync(self, contents: object, config: types.GenerateContentConfig) -> str:
+        """Call generate_content with automatic fallback if the configured model returns 404/429."""
+        candidates = [self.text_model, *(m for m in _TEXT_FALLBACK_MODELS if m != self.text_model)]
+        last_exc: Exception | None = None
+        for model_id in candidates:
+            try:
+                resp = self._client.models.generate_content(
+                    model=model_id,
+                    contents=contents,
+                    config=config,
+                )
+                return (resp.text or "").strip()
+            except Exception as exc:
+                last_exc = exc
+                err_str = str(exc)
+                if "404" in err_str or "NOT_FOUND" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     def _assert_safe_inputs(self, *texts: str) -> None:
         for text in texts:
@@ -72,15 +96,13 @@ class GeminiService:
         prompt = f"Topic: {topic}\n\nQuestion: {question}" if topic else question
 
         def _call() -> str:
-            resp = self._client.models.generate_content(
-                model=self.text_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
+            return self._generate_text_sync(
+                prompt,
+                types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.65 if not step_by_step else 0.45,
                 ),
             )
-            return (resp.text or "").strip()
 
         text = await asyncio.to_thread(_call)
         return text or "Oof, my brain just hit a null pointer! Mind asking that one more time?"
@@ -115,15 +137,13 @@ class GeminiService:
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
         def _call() -> str:
-            resp = self._client.models.generate_content(
-                model=self.text_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
+            return self._generate_text_sync(
+                contents,
+                types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.75,
                 ),
             )
-            return (resp.text or "").strip()
 
         text = await asyncio.to_thread(_call)
         return text or "Haha, my circuits froze for a second—say that again!"
@@ -168,15 +188,13 @@ class GeminiService:
         contents.append(types.Content(role="user", parts=user_parts))
 
         def _call() -> str:
-            resp = self._client.models.generate_content(
-                model=self.text_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
+            return self._generate_text_sync(
+                contents,
+                types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.75,
                 ),
             )
-            return (resp.text or "").strip()
 
         text = await asyncio.to_thread(_call)
         return text or "I heard your voice clip, but my audio brain glitched—could you try that once more?"
@@ -209,15 +227,13 @@ class GeminiService:
         )
 
         def _call() -> str:
-            resp = self._client.models.generate_content(
-                model=self.text_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
+            return self._generate_text_sync(
+                prompt,
+                types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.3,
                 ),
             )
-            return (resp.text or "").strip()
 
         raw = await asyncio.to_thread(_call)
         subject = f"[{course}] {purpose}"

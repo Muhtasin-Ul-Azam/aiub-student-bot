@@ -83,19 +83,33 @@ class BannerCog(commands.Cog):
         except Exception as exc:
             await self.bot.db.decrement_image_usage(interaction.user.id)
             logger.exception("Error generating banner image (quota rolled back)")
+            err_text = str(exc)
+            is_quota = "429" in err_text or "RESOURCE_EXHAUSTED" in err_text
             await self.bot.owner_notifier.notify_problem(
                 source="/banner",
-                summary="Banner image generation failed (student quota was rolled back).",
+                summary=(
+                    "Gemini image generation hit API quota limit (429 RESOURCE_EXHAUSTED). "
+                    "Enable billing on Google AI Studio or switch GEMINI_IMAGE_MODEL."
+                    if is_quota
+                    else "Banner image generation failed (student quota was rolled back)."
+                ),
                 user=interaction.user,
                 guild_name=interaction.guild.name if interaction.guild else None,
                 channel_name=getattr(interaction.channel, "name", None),
                 exc=exc,
             )
-            await interaction.followup.send(
-                "Sorry, banner generation failed (your daily quota was not deducted, and I notified my creator). "
-                "Check that `GEMINI_IMAGE_MODEL` is valid and enabled for your API key.",
-                ephemeral=True,
-            )
+            if is_quota:
+                await interaction.followup.send(
+                    "Image generation is temporarily unavailable because the Gemini API image quota is exhausted "
+                    "(your daily limit was not deducted, and I notified the bot creator).",
+                    ephemeral=True,
+                )
+            else:
+                await interaction.followup.send(
+                    "Sorry, banner generation failed (your daily quota was not deducted, and I notified my creator). "
+                    "Check that `GEMINI_IMAGE_MODEL` is valid and enabled for your API key.",
+                    ephemeral=True,
+                )
             return
 
         file = discord.File(io.BytesIO(image_bytes), filename="aiub_student_banner.png")

@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from bot.branding import AIUB_LOGO_PATH
+from bot.branding import AIUB_LOGO_PATH, set_runtime_logo_url
 from bot.config import Settings, load_settings
 from bot.services.aiub_scraper import AIUBNoticeScraper
 from bot.services.crypto import RecordCrypto
@@ -138,6 +138,10 @@ class AIUBCSEBot(commands.Bot):
                 logger.info("Updated bot avatar to official AIUB logo (%s)", AIUB_LOGO_PATH)
             except discord.HTTPException:
                 logger.warning("Could not update bot avatar (possibly rate-limited); continuing.")
+
+        # Use Discord's own CDN URL for the bot's AIUB logo avatar in all embeds
+        if self.user is not None:
+            set_runtime_logo_url(str(self.user.display_avatar.url))
 
 
 def run_bot() -> None:
