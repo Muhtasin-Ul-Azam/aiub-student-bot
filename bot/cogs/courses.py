@@ -164,7 +164,7 @@ _DEPT_CHOICES = [
 
 
 class CoursePermissionPickerView(discord.ui.View):
-    """Interactive admin checklist to permit or revoke EACH individual course section in a department."""
+    """Interactive admin checklist supporting up to 50 courses per department (auto-splits into 25-item menus)."""
 
     def __init__(
         self,
@@ -179,25 +179,36 @@ class CoursePermissionPickerView(discord.ui.View):
         self.guild = guild
         self.dept = dept
         self.admin_id = admin_id
-        self.courses: list[dict[str, Any]] = list(dept.get("courses", []))[:25]
+        self.all_courses: list[dict[str, Any]] = list(dept.get("courses", []))[:50]
 
-        options = [
-            discord.SelectOption(
-                label=f"{c['title']}"[:100],
-                value=c["slug"][:100],
-                description=f"{c.get('code', 'AIUB')} — {c.get('topics', '')}"[:100],
-                default=(slugify_course_name(c["slug"]) in existing_slugs),
+        # Split into chunks of 25 (Discord's per-select limit) so all 40+ CSE courses appear in one panel
+        chunks = [self.all_courses[i : i + 25] for i in range(0, len(self.all_courses), 25)]
+        for chunk_idx, chunk in enumerate(chunks):
+            start_n = chunk_idx * 25 + 1
+            end_n = start_n + len(chunk) - 1
+            options = [
+                discord.SelectOption(
+                    label=f"{c['title']}"[:100],
+                    value=c["slug"][:100],
+                    description=f"{c.get('code', 'AIUB')} — {c.get('topics', '')}"[:100],
+                    default=(slugify_course_name(c["slug"]) in existing_slugs),
+                )
+                for c in chunk
+            ]
+            placeholder = (
+                f"Permit courses {start_n}–{end_n} of {len(self.all_courses)}..."
+                if len(chunks) > 1
+                else "Select which individual course sections to permit in this server..."
             )
-            for c in self.courses
-        ]
-        self.select = discord.ui.Select(
-            placeholder="Select which individual course sections to permit in this server...",
-            min_values=0,
-            max_values=len(options),
-            options=options,
-        )
-        self.select.callback = self._on_select_change
-        self.add_item(self.select)
+            sel = discord.ui.Select(
+                placeholder=placeholder,
+                min_values=0,
+                max_values=len(options),
+                options=options,
+                row=chunk_idx,
+            )
+            sel.callback = self._make_callback(sel, chunk)
+            self.add_item(sel)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.admin_id:
@@ -208,86 +219,74 @@ class CoursePermissionPickerView(discord.ui.View):
             return False
         return True
 
-    async def _on_select_change(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        selected_slugs = {slugify_course_name(v) for v in self.select.values}
-        guild = self.guild
-        dept = self.dept
-        cat_name = dept["category_name"]
-        verified_role = discord.utils.find(lambda r: r.name.lower() == "verified aiub student", guild.roles)
-        category = discord.utils.find(lambda c: c.name.lower() == cat_name.lower(), guild.categories)
+    def _make_callback(self, select: discord.ui.Select[Any], chunk: list[dict[str, Any]]):
+        async def _on_select_change(interaction: discord.Interaction) -> None:
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            selected_slugs = {slugify_course_name(v) for v in select.values}
+            chunk_slugs = {slugify_course_name(c["slug"]) for c in chunk}
+            guild = self.guild
+            dept = self.dept
+            cat_name = dept["category_name"]
+            verified_role = discord.utils.find(lambda r: r.name.lower() == "verified aiub student", guild.roles)
+            category = discord.utils.find(lambda c: c.name.lower() == cat_name.lower(), guild.categories)
 
-        if not selected_slugs:
-            removed = 0
+            if selected_slugs and category is None:
+                cat_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
+                    guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False),
+                }
+                if verified_role is not None:
+                    cat_overwrites[verified_role] = discord.PermissionOverwrite(
+                        view_channel=True, send_messages=True, read_message_history=True
+                    )
+                if guild.me is not None:
+                    cat_overwrites[guild.me] = discord.PermissionOverwrite(
+                        view_channel=True, send_messages=True, embed_links=True, manage_channels=True, manage_messages=True
+                    )
+                category = await guild.create_category(
+                    name=cat_name,
+                    overwrites=cat_overwrites,
+                    reason=f"Admin permitted course sections for {dept['name']}",
+                )
+
+            created, removed = 0, 0
             if category is not None:
-                for ch in list(category.channels):
+                for ch in list(category.text_channels):
+                    if ch.name.lower() in chunk_slugs and ch.name.lower() not in selected_slugs:
+                        try:
+                            await ch.delete(reason=f"Admin revoked course section #{ch.name}")
+                            removed += 1
+                            await asyncio.sleep(0.2)
+                        except discord.HTTPException:
+                            pass
+
+                for course in chunk:
+                    if slugify_course_name(course["slug"]) in selected_slugs:
+                        try:
+                            _, was_created = await self.cog._create_course_channel_with_hub(
+                                guild, category, dept["name"], dept["faculty"], course, verified_role
+                            )
+                            if was_created:
+                                created += 1
+                            await asyncio.sleep(0.3)
+                        except discord.HTTPException:
+                            pass
+
+                # Clean up empty category if admin revoked everything
+                if not category.channels:
                     try:
-                        await ch.delete(reason=f"Admin revoked all sections in {dept['name']}")
-                        removed += 1
-                        await asyncio.sleep(0.2)
+                        await category.delete(reason=f"Admin revoked all sections in {dept['name']}")
                     except discord.HTTPException:
                         pass
-                try:
-                    await category.delete(reason=f"Admin revoked all sections in {dept['name']}")
-                except discord.HTTPException:
-                    pass
+
+            total_active = len(category.text_channels) if (category is not None and guild.get_channel(category.id)) else 0
             await interaction.followup.send(
-                f"Revoked all course sections for **{dept['name']}** ({removed} channel(s) removed).",
+                f"Updated **{dept['name']}** section permissions!\n"
+                f"• Newly Created: **{created}** | Removed: **{removed}** | Total Active in Department: **{total_active}**\n"
+                "• Every permitted section has its pinned **Guided Learning Hub** and is locked behind **`Verified AIUB Student`**.",
                 ephemeral=True,
             )
-            return
 
-        if category is None:
-            cat_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
-                guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False),
-            }
-            if verified_role is not None:
-                cat_overwrites[verified_role] = discord.PermissionOverwrite(
-                    view_channel=True, send_messages=True, read_message_history=True
-                )
-            if guild.me is not None:
-                cat_overwrites[guild.me] = discord.PermissionOverwrite(
-                    view_channel=True, send_messages=True, embed_links=True, manage_channels=True, manage_messages=True
-                )
-            category = await guild.create_category(
-                name=cat_name,
-                overwrites=cat_overwrites,
-                reason=f"Admin permitted course sections for {dept['name']}",
-            )
-
-        catalog_slugs = {slugify_course_name(c["slug"]) for c in self.courses}
-        created, removed = 0, 0
-
-        # Remove unselected catalog courses in this department
-        for ch in list(category.text_channels):
-            if ch.name.lower() in catalog_slugs and ch.name.lower() not in selected_slugs:
-                try:
-                    await ch.delete(reason=f"Admin revoked course section #{ch.name}")
-                    removed += 1
-                    await asyncio.sleep(0.2)
-                except discord.HTTPException:
-                    pass
-
-        # Create newly permitted courses with Guided Learning Hubs
-        for course in self.courses:
-            if slugify_course_name(course["slug"]) in selected_slugs:
-                try:
-                    _, was_created = await self.cog._create_course_channel_with_hub(
-                        guild, category, dept["name"], dept["faculty"], course, verified_role
-                    )
-                    if was_created:
-                        created += 1
-                    await asyncio.sleep(0.3)
-                except discord.HTTPException:
-                    pass
-
-        await interaction.followup.send(
-            f"Updated **{dept['name']}** section permissions!\n"
-            f"• Active Permitted Course Sections: **{len(selected_slugs)}**\n"
-            f"• Newly Created: **{created}** | Removed: **{removed}**\n"
-            "• Every permitted section has its pinned **Guided Learning Hub** and is locked behind **`Verified AIUB Student`**.",
-            ephemeral=True,
-        )
+        return _on_select_change
 
 
 class CoursesCog(commands.Cog):
