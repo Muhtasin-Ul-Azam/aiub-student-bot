@@ -8,13 +8,16 @@
       {"slug": "intro-to-programming", "code": "CSC 1102", "title": "Introduction to Programming", "topics": "C++ basics, loops, functions, arrays, pointers, strings, structures, file I/O"},
       {"slug": "diff-calculus-coordinate-geo", "code": "MAT 1102", "title": "Diff. Calculus & Coordinate Geometry", "topics": "Limits, continuity, differentiation, applications, 2D/3D coordinate geometry"},
       {"slug": "physics-1", "code": "PHY 1101", "title": "Physics 1 (Mechanics, Waves & Heat)", "topics": "Kinematics, Newton's laws, work-energy, rotational motion, waves, thermodynamics"},
+      {"slug": "physics-1-lab", "code": "PHY 1102", "title": "Physics 1 Lab", "topics": "Mechanics, waves, optics & heat laboratory experiments, error analysis, lab reports"},
       {"slug": "english-reading-skills", "code": "ENG 1101", "title": "English Reading Skills & Public Speaking", "topics": "Reading comprehension, critical reading, vocabulary, presentation & public speaking"},
       {"slug": "discrete-mathematics", "code": "CSC 1204", "title": "Discrete Mathematics", "topics": "Propositional & predicate logic, proofs, sets, relations, functions, combinatorics, graphs, trees"},
       {"slug": "object-oriented-programming-1", "code": "CSC 1205", "title": "Object Oriented Programming 1 (Java)", "topics": "Classes, objects, encapsulation, inheritance, polymorphism, abstraction, interfaces, exceptions, GUI"},
       {"slug": "integral-calculus-ode", "code": "MAT 1205", "title": "Integral Calculus & Ordinary Diff. Equations", "topics": "Integration techniques, definite integrals, area/volume, first & higher-order ODEs"},
       {"slug": "physics-2", "code": "PHY 1202", "title": "Physics 2 (Electricity & Magnetism)", "topics": "Electrostatics, Gauss's law, electric potential, capacitance, circuits, magnetism, Maxwell's laws"},
+      {"slug": "physics-2-lab", "code": "PHY 1203", "title": "Physics 2 Lab", "topics": "Electricity, magnetism, optics, Wheatstone bridge, meter bridge, oscilloscope & circuit lab experiments"},
       {"slug": "english-writing-skills", "code": "ENG 1102", "title": "English Writing Skills & Communications", "topics": "Academic writing, essays, reports, business communication, grammar, citations"},
       {"slug": "intro-to-electrical-circuits", "code": "EEE 1201", "title": "Introduction to Electrical Circuits", "topics": "Ohm's & Kirchhoff's laws, nodal/mesh analysis, Thevenin/Norton, AC/DC fundamentals"},
+      {"slug": "intro-to-electrical-circuits-lab", "code": "EEE 1202", "title": "Introduction to Electrical Circuits Lab", "topics": "Breadboard wiring, multimeter/oscilloscope measurement, KVL/KCL, Thevenin/Norton & RC circuit experiments"},
       {"slug": "data-structures", "code": "CSC 2106", "title": "Data Structures", "topics": "Complexity, stacks, queues, linked lists, trees, BST, AVL, heaps, graphs, hashing, sorting"},
       {"slug": "intro-to-database", "code": "CSC 2108", "title": "Introduction to Database", "topics": "ER modeling, relational schema, SQL queries, joins, normalization (1NF–BCNF), transactions, indexing"},
       {"slug": "digital-logic-and-circuits", "code": "COE 2101", "title": "Digital Logic & Circuits", "topics": "Boolean algebra, K-maps, combinational logic, flip-flops, counters, registers, FSMs"},
@@ -42,8 +45,10 @@
       {"slug": "software-quality-testing", "code": "CSC 4118", "title": "Software Quality & Testing", "topics": "Unit/integration/system testing, black-box/white-box, automation, QA metrics, CI/CD"},
       {"slug": "human-computer-interaction", "code": "CSC 4128", "title": "Human Computer Interaction (HCI)", "topics": "Usability heuristics, user research, wireframing, prototyping, accessibility, UX evaluation"},
       {"slug": "research-methodology", "code": "CSC 4197", "title": "Research Methodology", "topics": "Literature review, problem formulation, experimental design, academic writing, IEEE/APA citations"},
+      {"slug": "principles-of-accounting", "code": "ACC 2101", "title": "Principles of Accounting", "topics": "Accounting equation, journal entries, ledger, trial balance, adjusting entries, financial statements"},
+      {"slug": "principles-of-economics", "code": "ECO 2101", "title": "Principles of Economics", "topics": "Demand & supply, elasticity, market structures, GDP, inflation, monetary & fiscal policy"},
       {"slug": "engineering-ethics", "code": "BAS 2104", "title": "Engineering Ethics & Management", "topics": "Professional ethics, IP law, project management, leadership, social responsibility"},
-      {"slug": "bangladesh-studies", "code": "BAS 2101", "title": "Bangladesh Studies", "topics": "History of Bengal, Liberation War 1971, Constitution, economy & society of Bangladesh"}
+      {"slug": "bangladesh-studies", "code": "BAS 2101", "title": "Bangladesh Studies (FST)", "topics": "History of Bengal, Liberation War 1971, Constitution, economy & society of Bangladesh"}
     ]
   },
   "data_science": {
