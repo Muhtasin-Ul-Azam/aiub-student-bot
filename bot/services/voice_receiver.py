@@ -193,13 +193,40 @@ class LiveVoiceReceiver:
             return
 
         user_id = self._ssrc_to_user.get(ssrc)
-        if user_id is None:
-            return
-
-        # DAVE E2EE decryption if active
         dave_session = getattr(conn, "dave_session", None)
         dave_ver = getattr(conn, "dave_protocol_version", 0)
-        if dave_session is not None and dave_ver > 0:
+
+        # Fallback SSRC -> user_id discovery if OP5 SPEAKING packet was missed during connect
+        if user_id is None:
+            bot_id = self.vc.user.id if self.vc.user else 0
+            candidate_ids: list[int] = []
+            if dave_session is not None and dave_ver > 0:
+                try:
+                    candidate_ids = [int(u) for u in dave_session.get_user_ids() if int(u) != bot_id]
+                except Exception:
+                    candidate_ids = []
+            if not candidate_ids and self.vc.channel is not None:
+                candidate_ids = [m.id for m in getattr(self.vc.channel, "members", []) if not m.bot]
+
+            if dave_session is not None and dave_ver > 0:
+                for cand_uid in candidate_ids:
+                    try:
+                        decrypted_opus = dave_session.decrypt(cand_uid, davey.MediaType.audio, opus_bytes)
+                        user_id = cand_uid
+                        opus_bytes = decrypted_opus
+                        self._ssrc_to_user[ssrc] = cand_uid
+                        logger.info("LiveVoiceReceiver mapped SSRC %s -> user %s via DAVE", ssrc, cand_uid)
+                        break
+                    except Exception:
+                        continue
+                if user_id is None:
+                    return
+            elif len(candidate_ids) == 1:
+                user_id = candidate_ids[0]
+                self._ssrc_to_user[ssrc] = user_id
+            else:
+                return
+        elif dave_session is not None and dave_ver > 0:
             try:
                 opus_bytes = dave_session.decrypt(user_id, davey.MediaType.audio, opus_bytes)
             except Exception:
@@ -234,9 +261,11 @@ class LiveVoiceReceiver:
             self._dispatch_pcm(user_id, pcm_copy)
 
     def _dispatch_pcm(self, user_id: int, pcm_bytes: bytes) -> None:
-        if len(pcm_bytes) < int(_MIN_AUDIO_SECONDS * _PCM_BYTES_PER_SEC):
+        duration_sec = len(pcm_bytes) / _PCM_BYTES_PER_SEC
+        if duration_sec < _MIN_AUDIO_SECONDS:
             return
         wav_bytes = pcm48k_stereo_to_wav16k_mono(pcm_bytes)
+        logger.info("LiveVoiceReceiver captured %.2fs mic utterance from user %s (%d bytes WAV)", duration_sec, user_id, len(wav_bytes))
         self._loop.call_soon_threadsafe(
             lambda uid=user_id, wb=wav_bytes: asyncio.create_task(self.on_utterance(uid, wb))
         )
