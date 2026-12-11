@@ -93,11 +93,11 @@ class VerificationCog(commands.Cog):
 
     @app_commands.command(
         name="setup-verification",
-        description="[Admin] Set up 'Verified AIUB Student' role, #verify gate, and lock existing channels for unverified members.",
+        description="[Admin] Set up Verified AIUB Student role, #verify gate, and lock channels.",
     )
     @app_commands.describe(
         require_verified_role="Require Verified AIUB Student role for bot commands & channels (default: True).",
-        lock_existing_channels="Hide all existing channels from unverified members (including earlier joiners) so they only see #verify.",
+        lock_existing_channels="Hide existing channels from unverified members so they only see #verify.",
     )
     @app_commands.default_permissions(manage_guild=True)
     async def setup_verification(
