@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import json
 import logging
 import os
+import re
 from typing import TYPE_CHECKING, Any
 
 import discord
@@ -24,6 +27,102 @@ logger = logging.getLogger(__name__)
 BOT_CATEGORY_NAME = "AIUB Student Bot"
 NOTICES_CHANNEL_NAME = "aiub-notices"
 CHAT_CHANNEL_NAME = "aiub-student-chat"
+_DISCORD_MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB safe limit for standard Discord DM uploads
+
+
+def _notice_url_hash(url: str) -> str:
+    return hashlib.sha256((url or "").strip().encode("utf-8")).hexdigest()[:16]
+
+
+def build_notice_card(
+    notice: dict[str, Any],
+    excerpt: str = "",
+    notice_pdfs: list[tuple[str, str]] | None = None,
+) -> discord.Embed:
+    """Build the clean, structured AIUB Notice card with clickable PDF links and official verification note."""
+    pdfs = notice_pdfs or []
+    pub_date = notice.get("published_date") or "Official Notice"
+    notice_url = notice.get("url") or "https://www.aiub.edu/category/notices"
+
+    parts: list[str] = [f"Published Date: {pub_date}"]
+    if pdfs:
+        parts.append("─" * 32)
+        parts.extend(f"[{lbl}]({u})" for lbl, u in pdfs[:10])
+    elif excerpt:
+        parts.append("─" * 32)
+        parts.append((excerpt[:360] + "…") if len(excerpt) > 360 else excerpt)
+
+    parts.append("─" * 32)
+    parts.append(
+        f"Note from AIUB Student Bot: Always verify information from official [aiub.edu]({notice_url}) sources.\n"
+        "Remember, this bot is not a replacement for official announcements.\n"
+        "If you face any issues, or a notice is not correct, report it using `/report-bug`."
+    )
+
+    embed = discord.Embed(
+        title=notice["title"][:256],
+        url=notice_url,
+        description="\n\n".join(parts)[:4096],
+        color=discord.Color.gold() if notice.get("is_seat_plan") else AIUB_BLUE,
+    )
+    apply_aiub_branding(
+        embed,
+        footer_text=f"{notice.get('category', 'AIUB Notice')} • Use /dm-notices to manage inbox alerts",
+        show_thumbnail=True,
+    )
+    return embed
+
+
+def build_notice_view(
+    notice_url: str,
+    notice_pdfs: list[tuple[str, str]] | None = None,
+) -> discord.ui.View:
+    """Build interactive Details link button + persistent 'Select a PDF to send to your DM' dropdown."""
+    view = discord.ui.View(timeout=None)
+    view.add_item(
+        discord.ui.Button(
+            label="Details",
+            style=discord.ButtonStyle.link,
+            url=notice_url,
+            row=0,
+        )
+    )
+    pdfs = notice_pdfs or []
+    if pdfs:
+        options = [
+            discord.SelectOption(
+                label=f"PDF {idx + 1}",
+                description=(lbl[:97] + "...") if len(lbl) > 100 else lbl,
+                value=str(idx),
+            )
+            for idx, (lbl, _) in enumerate(pdfs[:25])
+        ]
+        view.add_item(
+            discord.ui.Select(
+                placeholder="Select a PDF to send to your DM",
+                custom_id=f"notice_pdf:{_notice_url_hash(notice_url)}",
+                min_values=1,
+                max_values=1,
+                options=options,
+                row=1,
+            )
+        )
+    return view
+
+
+def _extract_details_url_from_message(message: discord.Message | None) -> str | None:
+    """Extract the official notice URL from the message's Details link button or embed URL."""
+    if message is None:
+        return None
+    for row in getattr(message, "components", []) or []:
+        for child in getattr(row, "children", []) or []:
+            url = getattr(child, "url", None)
+            if url:
+                return str(url)
+    for emb in getattr(message, "embeds", []) or []:
+        if emb.url:
+            return str(emb.url)
+    return None
 
 
 class NoticesCog(commands.Cog):
@@ -270,41 +369,122 @@ class NoticesCog(commands.Cog):
         )
         return servers_sent, dms_sent, latest["title"]
 
+    @commands.Cog.listener()
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        """Handle persistent 'Select a PDF to send to your DM' dropdowns on notice cards."""
+        if interaction.type != discord.InteractionType.component:
+            return
+        data = interaction.data or {}
+        cid = str(data.get("custom_id") or "")
+        if not cid.startswith("notice_pdf:"):
+            return
+
+        values = data.get("values") or []
+        if not values or not str(values[0]).isdigit():
+            return
+        pdf_idx = int(values[0])
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+
+        notice_url = _extract_details_url_from_message(interaction.message)
+        if not notice_url:
+            await interaction.followup.send(
+                "Could not locate the source URL for this notice. Please open the notice directly via the Details button.",
+                ephemeral=True,
+            )
+            return
+
+        # 1. Try cached PDF links from SQLite first; 2. Fall back to live extraction from aiub.edu (survives cloud restarts!)
+        pdfs: list[tuple[str, str]] = []
+        try:
+            recent = await self.bot.db.get_recent_notices(limit=40)
+            for row in recent:
+                if row.get("url") == notice_url and row.get("pdf_urls"):
+                    pdfs = [(str(lbl), str(u)) for lbl, u in row["pdf_urls"]]
+                    break
+        except Exception:
+            pass
+
+        if not pdfs:
+            try:
+                attachments = await self.bot.scraper.find_downloadable_attachments(notice_url)
+                pdfs = [(lbl, u) for lbl, u in attachments if u.lower().split("?")[0].endswith(".pdf")]
+                if pdfs:
+                    await self.bot.db.update_notice_pdfs(notice_url, pdfs)
+            except Exception:
+                logger.warning("Could not fetch live PDF links for %s", notice_url)
+
+        if pdf_idx < 0 or pdf_idx >= len(pdfs):
+            await interaction.followup.send(
+                f"Selected PDF is no longer available on this notice. View the notice directly: {notice_url}",
+                ephemeral=True,
+            )
+            return
+
+        pdf_label, pdf_url = pdfs[pdf_idx]
+        notice_title = (
+            interaction.message.embeds[0].title
+            if (interaction.message and interaction.message.embeds and interaction.message.embeds[0].title)
+            else "AIUB Official Notice"
+        )
+
+        # Download actual PDF bytes and send directly to the student's Discord DM inbox
+        safe_filename = re.sub(r"[^A-Za-z0-9._-]+", "_", pdf_label).strip("_")[:80] or f"aiub_notice_pdf_{pdf_idx + 1}"
+        if not safe_filename.lower().endswith(".pdf"):
+            safe_filename += ".pdf"
+
+        pdf_bytes: bytes | None = None
+        try:
+            pdf_bytes = await self.bot.scraper.download_bytes(pdf_url, max_bytes=15 * 1024 * 1024)
+        except Exception:
+            logger.warning("Could not download PDF bytes for %s; falling back to direct link in DM.", pdf_url)
+
+        dm_embed = discord.Embed(
+            title=f"PDF {pdf_idx + 1}: {pdf_label}"[:256],
+            url=pdf_url,
+            description=(
+                f"**Notice:** [{notice_title}]({notice_url})\n"
+                f"**Direct PDF Link:** [{pdf_label}]({pdf_url})"
+            ),
+            color=AIUB_BLUE,
+        )
+        apply_aiub_branding(dm_embed, footer_text="Official AIUB Notice PDF • Delivered to your DM")
+
+        try:
+            if pdf_bytes is not None and len(pdf_bytes) <= _DISCORD_MAX_UPLOAD_BYTES:
+                discord_file = discord.File(io.BytesIO(pdf_bytes), filename=safe_filename)
+                await interaction.user.send(embed=dm_embed, file=discord_file)
+            else:
+                await interaction.user.send(embed=dm_embed)
+            await interaction.followup.send(
+                f"Sent **PDF {pdf_idx + 1} ({pdf_label})** directly to your Discord DM inbox.",
+                ephemeral=True,
+            )
+        except discord.Forbidden:
+            await interaction.followup.send(
+                f"I could not send a DM because your server DMs are disabled.\nDirect link for **PDF {pdf_idx + 1} ({pdf_label})**: {pdf_url}",
+                ephemeral=True,
+            )
+        except discord.HTTPException:
+            await interaction.followup.send(
+                f"Could not attach the PDF in DM right now. Direct link for **{pdf_label}**: {pdf_url}",
+                ephemeral=True,
+            )
+
     async def _broadcast_new_notices(
         self,
         notices: list[dict[str, Any]],
         excerpts: dict[str, str],
         pdfs_by_url: dict[str, list[tuple[str, str]]] | None = None,
     ) -> tuple[int, int]:
-        """Broadcast new AIUB notices (with PDF links when present) to EVERY server section & connected student inbox."""
+        """Broadcast new AIUB notices (with Details button & Send-PDF-to-DM dropdown) to every server & DM inbox."""
         pdfs_map = pdfs_by_url or {}
-        embeds: list[discord.Embed] = []
+        cards: list[tuple[discord.Embed, discord.ui.View]] = []
         for notice in notices:
-            desc = excerpts.get(notice["url"], "")
-            embed = discord.Embed(
-                title=notice["title"][:256],
-                url=notice["url"],
-                description=(desc[:320] + "…") if len(desc) > 320 else (desc or None),
-                color=discord.Color.gold() if notice.get("is_seat_plan") else AIUB_BLUE,
-            )
-            embed.add_field(name="Category", value=notice.get("category", "AIUB Notice"), inline=True)
-            embed.add_field(name="Date", value=notice.get("published_date", "Official Notice"), inline=True)
-
             notice_pdfs = pdfs_map.get(notice["url"], [])
-            if notice_pdfs:
-                pdf_lines = [f"📄 [{lbl}]({u})" for lbl, u in notice_pdfs[:6]]
-                embed.add_field(
-                    name=f"Attached PDF{'s' if len(notice_pdfs) > 1 else ''}",
-                    value=truncate_lines(pdf_lines, max_chars=1024),
-                    inline=False,
-                )
-
-            apply_aiub_branding(
-                embed,
-                footer_text="Official AIUB Noticeboard • Use /dm-notices to manage inbox alerts",
-                show_thumbnail=True,
-            )
-            embeds.append(embed)
+            embed = build_notice_card(notice, excerpt=excerpts.get(notice["url"], ""), notice_pdfs=notice_pdfs)
+            view = build_notice_view(notice["url"], notice_pdfs=notice_pdfs)
+            cards.append((embed, view))
 
         # 1. Broadcast to every subscribed server's dedicated #aiub-notices channel
         servers_sent = 0
@@ -314,9 +494,9 @@ class NoticesCog(commands.Cog):
             if channel is None:
                 continue
             sent_here = False
-            for embed in embeds:
+            for embed, view in cards:
                 try:
-                    await channel.send(embed=embed)
+                    await channel.send(embed=embed, view=view)
                     sent_here = True
                 except discord.HTTPException:
                     logger.warning("Could not post notice to guild %s channel %s", guild.name, channel.id)
@@ -334,9 +514,9 @@ class NoticesCog(commands.Cog):
                 except discord.HTTPException:
                     continue
             sent_dm = False
-            for embed in embeds:
+            for embed, view in cards:
                 try:
-                    await user.send(embed=embed)
+                    await user.send(embed=embed, view=view)
                     sent_dm = True
                     await asyncio.sleep(0.35)
                 except discord.Forbidden:

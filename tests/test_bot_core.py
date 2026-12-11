@@ -613,3 +613,32 @@ def test_aiub_courses_catalog_covers_all_five_faculties() -> None:
     assert found is not None
     assert "Java" in found[2]["title"]
     assert slugify_course_name("Discrete Mathematics 101!") == "discrete-mathematics-101"
+
+
+def test_notice_card_and_pdf_dm_selector_view() -> None:
+    from bot.cogs.notices import build_notice_card, build_notice_view
+
+    notice = {
+        "title": "24th Convocation Notice [Posted 08/12/2026]",
+        "url": "https://www.aiub.edu/24th-convocation-notice",
+        "published_date": "08 Dec 2026",
+        "category": "AIUB Notice",
+        "is_seat_plan": False,
+    }
+    pdfs = [
+        ("Graduate List for Card Distribution", "https://www.aiub.edu/files/card.pdf"),
+        ("Graduate List for Gown Distribution", "https://www.aiub.edu/files/gown.pdf"),
+    ]
+    embed = build_notice_card(notice, notice_pdfs=pdfs)
+    assert "Published Date: 08 Dec 2026" in (embed.description or "")
+    assert "Graduate List for Card Distribution" in (embed.description or "")
+    assert "/report-bug" in (embed.description or "")
+
+    view = build_notice_view(notice["url"], notice_pdfs=pdfs)
+    assert len(view.children) == 2
+    assert view.children[0].label == "Details"
+    assert view.children[0].url == notice["url"]
+    assert view.children[1].placeholder == "Select a PDF to send to your DM"
+    assert len(view.children[1].options) == 2
+    assert view.children[1].options[0].label == "PDF 1"
+    assert view.children[1].options[0].description == "Graduate List for Card Distribution"
