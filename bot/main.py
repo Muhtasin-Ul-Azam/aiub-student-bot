@@ -67,6 +67,8 @@ class AIUBStudentBot(commands.Bot):
             user=settings.smtp_user,
             password=settings.smtp_pass,
             from_addr=settings.smtp_from,
+            webhook_url=settings.email_webhook_url,
+            webhook_secret=settings.email_webhook_secret,
         )
         self.verify_portal = VerificationPortalServer(self)
         self._avatar_synced = False

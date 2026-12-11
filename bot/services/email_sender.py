@@ -14,6 +14,8 @@ import smtplib
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
+import aiohttp
+
 from bot.services.privacy import normalize_student_id
 
 logger = logging.getLogger(__name__)
@@ -38,16 +40,22 @@ class EmailSender:
         user: str,
         password: str,
         from_addr: str,
+        webhook_url: str = "",
+        webhook_secret: str = "",
     ) -> None:
         self.host = host.strip()
         self.port = port
         self.user = user.strip()
         self.password = password.strip()
         self.from_addr = (from_addr or user).strip()
+        self.webhook_url = webhook_url.strip()
+        self.webhook_secret = webhook_secret.strip()
 
     @property
     def is_configured(self) -> bool:
-        return bool(self.host and self.user and self.password and self.from_addr)
+        has_webhook = bool(self.webhook_url and self.webhook_secret)
+        has_smtp = bool(self.host and self.user and self.password and self.from_addr)
+        return has_webhook or has_smtp
 
     @property
     def _sender_domain(self) -> str:
@@ -70,9 +78,35 @@ class EmailSender:
         msg["Message-ID"] = make_msgid(domain=self._sender_domain)
         return msg
 
-    async def _send(self, msg: EmailMessage) -> None:
+    async def _send_via_webhook(self, *, to_email: str, subject: str, text_body: str, html_body: str) -> None:
+        """Deliver email over HTTPS port 443 (works on Render Free Tier where SMTP ports 25/465/587 are blocked)."""
+        payload = {
+            "secret": self.webhook_secret,
+            "to": to_email,
+            "subject": subject,
+            "text": text_body,
+            "html": html_body,
+        }
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(self.webhook_url, json=payload, allow_redirects=True) as resp:
+                body = await resp.text()
+                if resp.status >= 400 or '"ok":false' in body.replace(" ", "").lower():
+                    raise RuntimeError(f"Email HTTPS relay failed (HTTP {resp.status}): {body[:200]}")
+
+    async def _send(self, msg: EmailMessage, *, text_body: str = "", html_body: str = "") -> None:
         if not self.is_configured:
-            raise RuntimeError("SMTP is not configured in .env (set SMTP_HOST, SMTP_USER, SMTP_PASS).")
+            raise RuntimeError("Email delivery is not configured (set EMAIL_WEBHOOK_URL or SMTP_* in .env).")
+
+        # Prefer HTTPS port-443 webhook when configured (never blocked by cloud firewalls)
+        if self.webhook_url and self.webhook_secret:
+            await self._send_via_webhook(
+                to_email=str(msg["To"]),
+                subject=str(msg["Subject"]),
+                text_body=text_body,
+                html_body=html_body,
+            )
+            return
 
         def _deliver() -> None:
             if self.port == 465:
@@ -98,7 +132,7 @@ class EmailSender:
         safe_user = html.escape(discord_username)
         safe_code = html.escape(code)
 
-        msg.set_content(
+        text_body = (
             f"Hi {discord_username},\n\n"
             f"Your 6-digit verification code for the AIUB Student Discord server is: {code}\n\n"
             "Enter this code on the verification page within 15 minutes to complete verification.\n"
@@ -106,7 +140,7 @@ class EmailSender:
             "Regards,\n"
             "AIUB Student Discord Verification\n"
         )
-        msg.add_alternative(
+        html_body = (
             f"""<!DOCTYPE html>
 <html>
   <body style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;line-height:1.6;max-width:560px;margin:0 auto;padding:20px;">
@@ -118,10 +152,11 @@ class EmailSender:
     <p style="font-size:14px;color:#4b5563;">Enter this code on the verification page within 15 minutes. If you did not request this code, you can ignore this message.</p>
     <p style="font-size:14px;color:#6b7280;">Regards,<br/>AIUB Student Discord Verification</p>
   </body>
-</html>""",
-            subtype="html",
+</html>"""
         )
-        await self._send(msg)
+        msg.set_content(text_body)
+        msg.add_alternative(html_body, subtype="html")
+        await self._send(msg, text_body=text_body, html_body=html_body)
         logger.info("Sent transactional verification OTP email to an @student.aiub.edu address.")
 
     async def send_congratulations_email(
@@ -138,7 +173,7 @@ class EmailSender:
         safe_user = html.escape(discord_username)
         safe_server = html.escape(server_name)
 
-        msg.set_content(
+        text_body = (
             f"Hi {discord_username},\n\n"
             f"Your AIUB student verification is confirmed and your Discord account now has the Verified AIUB Student role in {server_name}.\n\n"
             "You can type /help in the server to see available commands for AIUB notices, study tutoring, faculty email drafts, exam seats, and voice chat.\n\n"
@@ -146,7 +181,7 @@ class EmailSender:
             "Regards,\n"
             "AIUB Student Discord Verification\n"
         )
-        msg.add_alternative(
+        html_body = (
             f"""<!DOCTYPE html>
 <html>
   <body style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;line-height:1.6;max-width:560px;margin:0 auto;padding:20px;">
@@ -156,8 +191,9 @@ class EmailSender:
     <p style="font-size:13px;color:#4b5563;">For your privacy, no ID card photos or student ID numbers were retained after verification.</p>
     <p style="font-size:14px;color:#6b7280;">Regards,<br/>AIUB Student Discord Verification</p>
   </body>
-</html>""",
-            subtype="html",
+</html>"""
         )
-        await self._send(msg)
+        msg.set_content(text_body)
+        msg.add_alternative(html_body, subtype="html")
+        await self._send(msg, text_body=text_body, html_body=html_body)
         logger.info("Sent transactional welcome email to an @student.aiub.edu address.")

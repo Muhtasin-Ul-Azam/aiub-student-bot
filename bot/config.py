@@ -63,6 +63,8 @@ class Settings:
     smtp_user: str
     smtp_pass: str
     smtp_from: str
+    email_webhook_url: str
+    email_webhook_secret: str
     database_path: Path
     log_level: str
     default_bot_nickname: str = "Zoro"
@@ -125,6 +127,8 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         smtp_user=os.getenv("SMTP_USER", "").strip(),
         smtp_pass=os.getenv("SMTP_PASS", "").strip(),
         smtp_from=os.getenv("SMTP_FROM", "").strip(),
+        email_webhook_url=os.getenv("EMAIL_WEBHOOK_URL", "").strip(),
+        email_webhook_secret=os.getenv("EMAIL_WEBHOOK_SECRET", "").strip(),
         database_path=db_path,
         log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
         default_bot_nickname=os.getenv("DEFAULT_BOT_NICKNAME", "Zoro").strip(),
