@@ -299,7 +299,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
       </div>
       <div class="cover-card">
         <strong>Guided Course Hubs &amp; Routine PNG</strong>
-        <span>Structured learning hubs across 16 AIUB departments (246 courses) and downloadable Academic Class Routine PNG export.</span>
+        <span>Structured learning hubs across all 16 AIUB departments (1,320 courses) and downloadable Academic Class Routine PNG export.</span>
       </div>
       <div class="cover-card">
         <strong>Privacy &amp; Data Protection</strong>
