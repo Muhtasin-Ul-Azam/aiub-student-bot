@@ -557,3 +557,17 @@ async def test_creator_verification_dm_notification_builds_embed() -> None:
     assert len(sent_embeds) == 1
     assert "New AIUB Student Verified" in sent_embeds[0].title
     assert "AIUB BOT" in sent_embeds[0].description
+
+
+def test_pick_general_chat_channel_prefers_general_and_skips_verify() -> None:
+    from types import SimpleNamespace
+    from bot.services.verify_portal import pick_general_chat_channel
+
+    def _ch(name: str):
+        return SimpleNamespace(name=name, permissions_for=lambda me: SimpleNamespace(send_messages=True))
+
+    g1 = SimpleNamespace(me=object(), text_channels=[_ch("verify"), _ch("rules"), _ch("gen-1")], system_channel=None)
+    assert pick_general_chat_channel(g1).name == "gen-1"
+
+    g2 = SimpleNamespace(me=object(), text_channels=[_ch("verify"), _ch("general"), _ch("aiub-student-chat")], system_channel=None)
+    assert pick_general_chat_channel(g2).name == "general"

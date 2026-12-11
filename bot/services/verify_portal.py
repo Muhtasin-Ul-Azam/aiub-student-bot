@@ -27,6 +27,7 @@ import aiohttp
 import discord
 from aiohttp import web
 
+from bot.branding import AIUB_BLUE, apply_aiub_branding
 from bot.services.email_sender import build_aiub_student_email
 
 if TYPE_CHECKING:
@@ -49,6 +50,60 @@ def delete_blob_files(*paths: str | None) -> None:
             Path(raw).unlink(missing_ok=True)
         except Exception:
             logger.warning("Could not delete blob file (will retry on cleanup).")
+
+
+def pick_general_chat_channel(guild: discord.Guild) -> discord.TextChannel | None:
+    """Find a server's general chat channel (never #verify) where the bot can send messages."""
+    me = guild.me
+    writable = [
+        ch
+        for ch in guild.text_channels
+        if ch.name.lower() != "verify"
+        and (me is None or ch.permissions_for(me).send_messages)
+    ]
+    if not writable:
+        return None
+
+    # 1. Exact 'general' match
+    for ch in writable:
+        if ch.name.lower() == "general":
+            return ch
+    # 2. Names starting with 'gen' (e.g., #gen-1, #general-chat) or containing 'general'
+    for ch in writable:
+        low = ch.name.lower()
+        if low.startswith("gen") or "general" in low:
+            return ch
+    # 3. Discord's configured system channel
+    if guild.system_channel in writable:
+        return guild.system_channel
+    # 4. #aiub-student-chat or first writable text channel
+    for ch in writable:
+        if ch.name.lower() == "aiub-student-chat":
+            return ch
+    return writable[0]
+
+
+async def post_verified_student_introduction(guild: discord.Guild, user_id: int, username: str) -> bool:
+    """Introduce a newly verified AIUB student in the server's general chat channel."""
+    channel = pick_general_chat_channel(guild)
+    if channel is None:
+        return False
+    embed = discord.Embed(
+        title=f"🎓 Welcome to {guild.name}!",
+        description=(
+            f"Everyone say hi to <@{user_id}> (**{username}**) — officially verified as an **AIUB Student**! 🎉\n\n"
+            "All server sections are now unlocked for you! Say **`Zoro`** anytime to chat, "
+            "build your weekly timetable PNG with `/routine`, check live notices with `/notices`, or run `/help` to explore."
+        ),
+        color=AIUB_BLUE,
+    )
+    apply_aiub_branding(embed, footer_text="AIUB Student Bot (Zoro) • Verified AIUB Community", show_thumbnail=True)
+    try:
+        await channel.send(content=f"Welcome <@{user_id}>! 👋", embed=embed)
+        return True
+    except Exception:
+        logger.warning("Could not post verified student intro in #%s (%s)", channel.name, guild.name)
+        return False
 
 
 class VerificationPortalServer:
@@ -730,6 +785,7 @@ class VerificationPortalServer:
                 target_guilds.insert(0, tg)
 
         unlocked_guilds: list[str] = []
+        unlocked_guild_objs: list[discord.Guild] = []
         for guild in target_guilds:
             cfg = await self.bot.db.get_guild_verification_config(guild.id)
             role_id = cfg["verified_role_id"] if cfg else None
@@ -750,6 +806,7 @@ class VerificationPortalServer:
                     try:
                         await member.add_roles(role, reason="AIUB Student Bot verification approved")
                         unlocked_guilds.append(guild.name)
+                        unlocked_guild_objs.append(guild)
                     except Exception:
                         logger.warning("Could not assign verified role in guild %s", guild.name)
                 continue
@@ -771,10 +828,23 @@ class VerificationPortalServer:
                         ) as resp:
                             if resp.status in (201, 204):
                                 unlocked_guilds.append(guild.name)
+                                unlocked_guild_objs.append(guild)
                             else:
                                 logger.warning("Discord guilds.join returned HTTP %s for guild %s", resp.status, guild.id)
                 except Exception:
                     logger.warning("Failed to add approved student to guild %s", guild.id)
+
+        # Introduce the newly verified student in each unlocked server's general chat!
+        if unlocked_guild_objs:
+            display_name = str(user_id)
+            try:
+                user_obj = self.bot.get_user(user_id) or await self.bot.fetch_user(user_id)
+                if user_obj is not None:
+                    display_name = user_obj.display_name
+            except Exception:
+                pass
+            for guild in unlocked_guild_objs:
+                await post_verified_student_introduction(guild, user_id, display_name)
 
         if unlocked_guilds:
             return (

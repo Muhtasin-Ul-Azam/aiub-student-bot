@@ -17,7 +17,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from bot.branding import AIUB_BLUE, apply_aiub_branding
-from bot.services.verify_portal import delete_blob_files
+from bot.services.verify_portal import delete_blob_files, post_verified_student_introduction
 
 if TYPE_CHECKING:
     from bot.main import AIUBStudentBot
@@ -303,13 +303,14 @@ class VerificationCog(commands.Cog):
         role_id = cfg.get("verified_role_id")
         role = member.guild.get_role(int(role_id)) if role_id else None
 
-        # If already verified on the private verification page, assign Verified AIUB Student immediately
+        # If already verified on the private verification page, assign Verified AIUB Student and introduce them!
         if await self.bot.db.is_user_verified_aiub(member.id):
             if role is not None:
                 try:
                     await member.add_roles(role, reason="AIUB ID verification already approved")
                 except discord.HTTPException:
                     pass
+            await post_verified_student_introduction(member.guild, member.id, member.display_name)
             return
 
         verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={member.guild.id}"
