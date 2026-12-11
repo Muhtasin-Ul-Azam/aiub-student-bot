@@ -700,3 +700,14 @@ async def test_chat_from_audio_no_nameerror_and_general_channel_skips_rules() ->
     assert pick_general_chat_channel(g).name == "aiub-student-chat"
 
 
+def test_situational_persona_vibe_selection() -> None:
+    from bot.services.gemini_service import _COUNSELOR_VIBES, _TEACHER_VIBES, _CHAT_VIBES, _select_situational_vibe
+
+    assert _select_situational_vibe("I'm barely surviving this semester and feeling so lonely") in _COUNSELOR_VIBES
+    assert _select_situational_vibe("mon kharap lagche, kichu valo lagche na") in _COUNSELOR_VIBES
+    assert _select_situational_vibe("আজকে মন খারাপ, অনেক চাপ লাগছে") in _COUNSELOR_VIBES
+    assert _select_situational_vibe("Can you explain Dijkstra's algorithm step by step?") in _TEACHER_VIBES
+    assert _select_situational_vibe("yo what's up") in _CHAT_VIBES
+
+
+

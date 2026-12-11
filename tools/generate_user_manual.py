@@ -381,6 +381,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 </p>
 
 <ul>
+  <li><strong>Adaptive Situational Tone:</strong> Automatically shifts between a <strong>calm, mature counselor &amp; empathetic listener</strong> (when talking about life, stress, or personal challenges), a <strong>patient academic mentor/teacher</strong> (for study guidance), and a <strong>casual campus friend</strong> (for everyday chat).</li>
   <li><strong>Direct Messages (DM Inbox):</strong> Simply message <strong>AIUB Student Bot</strong> directly in your Discord DMs — no prefix or slash command needed!</li>
   <li><strong>Server Channels:</strong> Call <code>Zoro</code> by name (e.g., <em>&ldquo;Zoro, explain pointers in C++&rdquo;</em>), mention <code>@AIUB Student Bot</code>, or reply to any of Zoro&rsquo;s messages.</li>
   <li><strong>Fresh Conversation:</strong> Run <code>/chat-reset</code> anytime to clear your recent chat memory with Zoro.</li>

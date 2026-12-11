@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -179,7 +180,13 @@ class ChatCog(commands.Cog):
         audio_att = self._find_audio_attachment(message)
 
         if not cleaned_text and audio_att is None:
-            await message.reply("Yo! You pinged me—what's up? Got a bug, midterm stress, or just wanna hang out?", mention_author=False)
+            bare_pings = (
+                "Hey! You pinged me — what's on your mind? Need study help, want to talk about life, or just hanging out?",
+                "I'm here! What's going on today?",
+                "Yo! You called — study mode, chill chat, or just need someone to talk to?",
+                "Listening! Drop your question or tell me how your day's going.",
+            )
+            await message.reply(random.choice(bare_pings), mention_author=False)
             return
 
         conv_key = self._conv_key(message)
@@ -323,6 +330,7 @@ class ChatCog(commands.Cog):
 
         cleaned = name.strip()
         if cleaned.lower() in ("reset", "clear", "none"):
+            await interaction.response.defer(ephemeral=True, thinking=True)
             await self.bot.db.clear_bot_nickname("global")
             for guild in list(self.bot.guilds):
                 if guild.me:
@@ -330,7 +338,7 @@ class ChatCog(commands.Cog):
                         await guild.me.edit(nick=None)
                     except discord.HTTPException:
                         pass
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "Cleared my global nickname across all servers and DMs.",
                 ephemeral=True,
             )
