@@ -80,7 +80,7 @@ class VerificationCog(commands.Cog):
         ch_id = cfg.get("verify_channel_id")
         ch = member.guild.get_channel(int(ch_id)) if ch_id else None
         if isinstance(ch, discord.TextChannel):
-            verify_url = f"{self.bot.settings.verify_portal_base_url}/verify"
+            verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={member.guild.id}"
             try:
                 await ch.send(
                     f"Welcome {member.mention}! To unlock student channels, please complete private AIUB ID verification here:\n"
@@ -147,7 +147,7 @@ class VerificationCog(commands.Cog):
             require_verified_role=require_verified_role,
         )
 
-        verify_url = f"{self.bot.settings.verify_portal_base_url}/verify"
+        verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={guild.id}"
         embed = discord.Embed(
             title="AIUB Student Verification Required",
             description=(
@@ -178,8 +178,8 @@ class VerificationCog(commands.Cog):
     )
     async def verify_status(self, interaction: discord.Interaction) -> None:
         sub = await self.bot.db.get_verification_submission(interaction.user.id)
-        verify_url = f"{self.bot.settings.verify_portal_base_url}/verify"
-
+        gid_suffix = f"?guild_id={interaction.guild_id}" if interaction.guild_id else ""
+        verify_url = f"{self.bot.settings.verify_portal_base_url}/verify{gid_suffix}"
         if sub is None:
             await interaction.response.send_message(
                 f"You haven't submitted an AIUB ID verification yet.\nStart privately here: {verify_url}",

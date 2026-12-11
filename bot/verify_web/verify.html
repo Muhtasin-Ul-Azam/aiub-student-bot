@@ -33,8 +33,8 @@
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>AIUB Student Verification</h1>
-      <p>Verify your official AIUB Student ID card to join the AIUB Student Discord server and receive the <strong>Verified AIUB Student</strong> role.</p>
+      <h1 id="pageTitle">AIUB Student Verification</h1>
+      <p id="pageSubtitle">Verify your official AIUB Student ID card to join the AIUB Student Discord server and receive the <strong>Verified AIUB Student</strong> role.</p>
       <div class="privacy">
         <strong>End-to-End Encrypted &amp; Zero-Knowledge:</strong><br/>
         • Quality &amp; OCR checks run <strong>only inside your browser</strong> — OCR text and student ID numbers are never uploaded.<br/>
@@ -45,7 +45,7 @@
 
     <div id="authCard" class="card">
       <p>Sign in with the Discord account you want verified and admitted to the server.</p>
-      <a class="btn" href="/auth/login?next=/verify">Sign in with Discord</a>
+      <a id="loginBtn" class="btn" href="/auth/login?next=/verify">Sign in with Discord</a>
     </div>
 
     <div id="appCard" class="card hidden">
@@ -336,8 +336,16 @@
     }
 
     async function loadMe() {
-      const resp = await fetch("/api/me");
+      const urlParams = new URLSearchParams(window.location.search);
+      const gid = urlParams.get("guild_id") || "";
+      if (gid) {
+        document.getElementById("loginBtn").href = `/auth/login?next=/verify&guild_id=${encodeURIComponent(gid)}`;
+      }
+      const resp = await fetch(gid ? `/api/me?guild_id=${encodeURIComponent(gid)}` : "/api/me");
       const data = await resp.json();
+      if (data.target_guild_name) {
+        document.getElementById("pageSubtitle").innerHTML = `Verify your official AIUB Student ID card to join <strong>${data.target_guild_name}</strong> and receive the <strong>Verified AIUB Student</strong> role.`;
+      }
       state.publicKeyJwk = data.public_key_jwk || null;
       state.smtpConfigured = Boolean(data.smtp_configured);
       updateAutoVerifyVisibility();

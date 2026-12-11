@@ -173,6 +173,9 @@ class VerificationPortalServer:
         if next_path not in ("/verify", "/review"):
             next_path = "/verify"
 
+        raw_gid = (request.query.get("guild_id") or "").strip()
+        gid_part = raw_gid if raw_gid.isdigit() else ""
+
         state = secrets.token_urlsafe(24)
         redirect_uri = f"{self.bot.settings.verify_portal_base_url}/auth/callback"
         params = urlencode(
@@ -181,7 +184,7 @@ class VerificationPortalServer:
                 "redirect_uri": redirect_uri,
                 "response_type": "code",
                 "scope": "identify guilds.join",
-                "state": f"{state}:{next_path}",
+                "state": f"{state}:{next_path}:{gid_part}",
             }
         )
         resp = web.HTTPFound(f"https://discord.com/oauth2/authorize?{params}")
@@ -195,7 +198,11 @@ class VerificationPortalServer:
 
         if not code or ":" not in raw_state:
             return web.Response(status=400, text="Invalid OAuth2 callback.")
-        state_token, next_path = raw_state.split(":", 1)
+        parts = raw_state.split(":", 2)
+        state_token = parts[0]
+        next_path = parts[1] if len(parts) > 1 else "/verify"
+        gid_str = parts[2] if len(parts) > 2 else ""
+        target_guild_id = int(gid_str) if gid_str.isdigit() else None
         if not expected_state or not hmac.compare_digest(state_token, expected_state):
             return web.Response(status=400, text="OAuth2 state mismatch. Please try signing in again.")
         if next_path not in ("/verify", "/review"):
@@ -240,10 +247,12 @@ class VerificationPortalServer:
             {
                 "uid": user_id,
                 "username": username,
+                "guild_id": target_guild_id,
                 "exp": int(time.time()) + 86400,
             }
         )
-        resp = web.HTTPFound(next_path)
+        redirect_target = f"{next_path}?guild_id={target_guild_id}" if (next_path == "/verify" and target_guild_id) else next_path
+        resp = web.HTTPFound(redirect_target)
         resp.del_cookie(_STATE_COOKIE)
         resp.set_cookie(
             _SESSION_COOKIE,
@@ -264,9 +273,24 @@ class VerificationPortalServer:
     # Student API
     # ------------------------------------------------------------------
 
+    def _resolve_target_guild(self, guild_id: int | None) -> discord.Guild | None:
+        if guild_id:
+            g = self.bot.get_guild(int(guild_id))
+            if g:
+                return g
+        if self.bot.settings.verify_guild_id:
+            g = self.bot.get_guild(self.bot.settings.verify_guild_id)
+            if g:
+                return g
+        return self.bot.guilds[0] if self.bot.guilds else None
+
     async def handle_me(self, request: web.Request) -> web.Response:
         sess = self._read_session(request)
         pub_jwk = self._load_public_key_jwk()
+        q_gid = (request.query.get("guild_id") or "").strip()
+        req_gid = int(q_gid) if q_gid.isdigit() else (sess.get("guild_id") if sess else None)
+        target_guild = self._resolve_target_guild(req_gid)
+        guild_name = target_guild.name if target_guild else "AIUB Student Discord Server"
         if sess is None:
             return web.json_response(
                 {
@@ -274,6 +298,8 @@ class VerificationPortalServer:
                     "public_key_configured": pub_jwk is not None,
                     "public_key_jwk": pub_jwk,
                     "smtp_configured": self.bot.email_sender.is_configured,
+                    "target_guild_id": str(target_guild.id) if target_guild else None,
+                    "target_guild_name": guild_name,
                 }
             )
 
@@ -288,6 +314,8 @@ class VerificationPortalServer:
                 "public_key_configured": pub_jwk is not None,
                 "public_key_jwk": pub_jwk,
                 "smtp_configured": self.bot.email_sender.is_configured,
+                "target_guild_id": str(target_guild.id) if target_guild else None,
+                "target_guild_name": guild_name,
                 "submission": {
                     "status": sub["status"],
                     "note": sub.get("note"),
@@ -351,6 +379,7 @@ class VerificationPortalServer:
             back_iv_b64=str(body["back_iv_b64"]),
             oauth_access_token=self._oauth_tokens.get(uid),
             expires_at=expires_at,
+            target_guild_id=sess.get("guild_id"),
         )
         # Immediately delete any replaced previous encrypted pair
         delete_blob_files(old_front, old_back)
@@ -468,28 +497,24 @@ class VerificationPortalServer:
             attempts = await self.bot.db.increment_verification_otp_attempts(uid)
             return web.json_response({"error": f"Incorrect code ({attempts}/5 attempts)."}, status=400)
 
-        # OTP verified! Delete OTP, admit student to Discord server, delete any old blobs, send Congrats email!
+        # OTP verified! Delete OTP, admit student to target Discord server(s), delete any old blobs, send Welcome email!
         await self.bot.db.delete_verification_otp(uid)
-        admit_note = await self._admit_approved_student(uid, self._oauth_tokens.get(uid))
+        target_gid = sess.get("guild_id")
+        admit_note = await self._admit_approved_student(uid, self._oauth_tokens.get(uid), target_guild_id=target_gid)
         old_front, old_back = await self.bot.db.mark_auto_verified(uid, sess["username"], admit_note)
         delete_blob_files(old_front, old_back)
         self._oauth_tokens.pop(uid, None)
 
-        # Send immediate Congratulations Welcome Email to @student.aiub.edu
+        # Send immediate transactional welcome email to @student.aiub.edu
         congrats_map = getattr(self, "_pending_congrats_email", {})
         aiub_email = congrats_map.pop(uid, None)
         if aiub_email and self.bot.email_sender.is_configured:
-            guild_name = "AIUB Student Discord Server"
-            if self.bot.settings.verify_guild_id:
-                g = self.bot.get_guild(self.bot.settings.verify_guild_id)
-                if g:
-                    guild_name = g.name
-            elif self.bot.guilds:
-                guild_name = self.bot.guilds[0].name
+            tg = self._resolve_target_guild(target_gid)
+            guild_name = tg.name if tg else "AIUB Student Discord Server"
             try:
                 await self.bot.email_sender.send_congratulations_email(aiub_email, sess["username"], guild_name)
             except Exception:
-                logger.warning("Verified student successfully, but congratulations email failed to send.")
+                logger.warning("Verified student successfully, but welcome email failed to send.")
 
         return web.json_response({"ok": True, "status": "approved", "note": admit_note})
 
@@ -577,7 +602,11 @@ class VerificationPortalServer:
 
         admit_note = ""
         if action == "approve":
-            admit_note = await self._admit_approved_student(target_uid, sub.get("oauth_access_token"))
+            admit_note = await self._admit_approved_student(
+                target_uid,
+                sub.get("oauth_access_token"),
+                target_guild_id=sub.get("target_guild_id"),
+            )
             new_status = "approved"
             final_note = note or admit_note or "Approved! Welcome to the AIUB Student server."
         elif action == "resubmit":
@@ -594,15 +623,28 @@ class VerificationPortalServer:
 
         return web.json_response({"ok": True, "status": new_status, "note": final_note})
 
-    async def _admit_approved_student(self, user_id: int, oauth_access_token: str | None) -> str:
-        """Add approved Discord user to target guild (via guilds.join) and/or assign Verified AIUB Student role."""
-        target_guilds = []
-        if self.bot.settings.verify_guild_id:
+    async def _admit_approved_student(
+        self,
+        user_id: int,
+        oauth_access_token: str | None,
+        *,
+        target_guild_id: int | None = None,
+    ) -> str:
+        """Add approved Discord user to target guild (via guilds.join) and/or assign Verified AIUB Student role across servers."""
+        target_guilds: list[discord.Guild] = []
+        if target_guild_id:
+            g = self.bot.get_guild(int(target_guild_id))
+            if g:
+                target_guilds.append(g)
+        elif self.bot.settings.verify_guild_id:
             g = self.bot.get_guild(self.bot.settings.verify_guild_id)
             if g:
                 target_guilds.append(g)
-        else:
-            target_guilds = list(self.bot.guilds)
+
+        # Also grant Verified AIUB Student role in any other server where the user is already a member
+        for g in list(self.bot.guilds):
+            if g not in target_guilds and (not target_guilds or g.get_member(user_id) is not None):
+                target_guilds.append(g)
 
         admitted = 0
         for guild in target_guilds:

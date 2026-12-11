@@ -234,6 +234,12 @@ class Database:
         if "pdf_urls" not in cols:
             await self.conn.execute("ALTER TABLE notices_cache ADD COLUMN pdf_urls TEXT")
             await self.conn.commit()
+        # Safe online migration for multi-server target_guild_id on verification_submissions
+        vcur = await self.conn.execute("PRAGMA table_info(verification_submissions)")
+        vcols = {row["name"] for row in await vcur.fetchall()}
+        if "target_guild_id" not in vcols:
+            await self.conn.execute("ALTER TABLE verification_submissions ADD COLUMN target_guild_id INTEGER")
+            await self.conn.commit()
 
     # ------------------------------------------------------------------
     # Student Verification & Private Encrypted Records
@@ -789,6 +795,7 @@ class Database:
         back_iv_b64: str,
         oauth_access_token: str | None,
         expires_at: str,
+        target_guild_id: int | None = None,
     ) -> tuple[str | None, str | None]:
         """Store a pending encrypted submission; returns any previous blob paths so caller deletes them."""
         cur = await self.conn.execute(
@@ -804,9 +811,9 @@ class Database:
             INSERT INTO verification_submissions (
                 discord_user_id, discord_username, status,
                 front_blob_path, back_blob_path, wrapped_key_b64, front_iv_b64, back_iv_b64,
-                oauth_access_token_enc, note, submitted_at, expires_at, reviewed_at
+                oauth_access_token_enc, target_guild_id, note, submitted_at, expires_at, reviewed_at
             )
-            VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)
+            VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)
             ON CONFLICT(discord_user_id) DO UPDATE SET
                 discord_username = excluded.discord_username,
                 status = 'pending',
@@ -816,6 +823,7 @@ class Database:
                 front_iv_b64 = excluded.front_iv_b64,
                 back_iv_b64 = excluded.back_iv_b64,
                 oauth_access_token_enc = COALESCE(excluded.oauth_access_token_enc, verification_submissions.oauth_access_token_enc),
+                target_guild_id = COALESCE(excluded.target_guild_id, verification_submissions.target_guild_id),
                 note = NULL,
                 submitted_at = excluded.submitted_at,
                 expires_at = excluded.expires_at,
@@ -830,6 +838,7 @@ class Database:
                 front_iv_b64,
                 back_iv_b64,
                 enc_token,
+                target_guild_id,
                 _utc_now_iso(),
                 expires_at,
             ),
