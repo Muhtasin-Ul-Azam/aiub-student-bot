@@ -98,7 +98,7 @@ def build_course_hub_embed(dept_name: str, faculty: str, course: dict[str, Any])
             "• Click **📖 Course Roadmap** for a topic-by-topic study plan.\n"
             "• Click **🧠 Guided Lesson** for a step-by-step interactive lesson on any topic.\n"
             "• Click **📝 Practice Quiz** for an AIUB midterm/final-style practice problem.\n"
-            "• Click **❓ Ask a Doubt** (or just call **Zoro** in this channel) in English, Banglish, or Bangla!"
+            "• Click **❓ Ask a Doubt** (or mention **Zoro** in this channel) in English or Bangla."
         ),
         color=AIUB_BLUE,
     )
@@ -114,7 +114,7 @@ class GuidedQuestionModal(discord.ui.Modal):
     """Modal for Guided Lesson topic selection or Ask a Doubt inside a course channel."""
 
     prompt_input = discord.ui.TextInput(
-        label="Topic or Question (English / Banglish / বাংলা)",
+        label="Topic or Question (English / বাংলা)",
         style=discord.TextStyle.paragraph,
         placeholder="e.g., Explain Polymorphism with a Java example  OR  leave blank for Topic 1",
         max_length=500,
@@ -342,7 +342,7 @@ class CoursesCog(commands.Cog):
             question = (
                 f"A student in the AIUB course '{course_title} ({course_code})' (topics: {topics}) asks:\n"
                 f"{user_prompt or 'Give me a quick overview of how to ace this course!'}\n"
-                "Answer in Guided Learning style, matching the student's language (English / Banglish / Bangla)."
+                "Answer in Guided Learning style, matching the student's language and script (English, Bangla, or Romanized Bengali)."
             )
 
         try:

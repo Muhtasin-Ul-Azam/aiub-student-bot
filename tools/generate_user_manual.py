@@ -295,7 +295,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
       </div>
       <div class="cover-card">
         <strong>Multilingual Chat &amp; Voice Support</strong>
-        <span>Supports English, Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;), and Banglish in text and voice channels with live Bangladesh &amp; UTC clock awareness.</span>
+        <span>Supports English and Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;) in text and voice channels with live Bangladesh &amp; UTC clock awareness.</span>
       </div>
       <div class="cover-card">
         <strong>Guided Course Hubs &amp; Routine PNG</strong>
@@ -374,8 +374,8 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 
 <p>
   The bot uses the global wake-word nickname <strong>Zoro</strong> across connected Discord servers and direct messages.
-  It automatically responds in the student&rsquo;s language &mdash; <strong>English</strong>, <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong>,
-  or <strong>Banglish</strong> &mdash; maintains real-time <strong>Bangladesh (UTC+6)</strong> and <strong>Global (UTC)</strong>
+  It automatically responds in the student&rsquo;s language &mdash; <strong>English</strong> or <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong>,
+  including Romanized Bengali &mdash; maintains real-time <strong>Bangladesh (UTC+6)</strong> and <strong>Global (UTC)</strong>
   date and time awareness, and adjusts response length to match the scope of the inquiry.
 </p>
 
@@ -416,7 +416,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   or <code>AIUB &mdash; Pharmacy</code>), every course channel (e.g., <code>#object-oriented-programming-1</code>,
   <code>#discrete-mathematics</code>) includes a pinned <strong>Guided Learning Hub</strong> with 4 buttons:
   <strong>Course Roadmap</strong>, <strong>Guided Lesson</strong>, <strong>Practice Quiz</strong>, and
-  <strong>Ask a Doubt</strong> &mdash; working in English, Banglish, or Bangla!
+  <strong>Ask a Doubt</strong> &mdash; supporting both English and Bangla.
 </p>
 
 <h3>AI Study &amp; Problem-Solving (<code>/ask</code> &amp; <code>/tutor</code>)</h3>

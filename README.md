@@ -41,7 +41,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 
 ### 2. Multilingual Conversational & Academic Support
 - **Direct Messages & Server Channels:** Students can message the bot directly or invoke it in permitted server channels using its global wake-word nickname (`Zoro`), `@AIUB Student Bot`, or replies.
-- **Language Matching & Live Clock Awareness:** Automatically responds in **English**, **Bangla (বাংলা)**, or **Banglish** (with native Bangla TTS in voice channels), maintains real-time **Bangladesh (`BST, UTC+6`)** and **Global (`UTC`)** date/time awareness, and adapts response length to the complexity of each question.
+- **Language Matching & Live Clock Awareness:** Automatically responds in **English** or **Bangla (বাংলা)** (including Romanized Bengali, with native Bangla TTS in voice channels), maintains real-time **Bangladesh (`BST, UTC+6`)** and **Global (`UTC`)** date/time awareness, and adapts response length to the complexity of each question.
 - **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with low-latency tuning and automatic failover across backup Gemini models.
 
 ### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`)
