@@ -175,16 +175,23 @@ class AIUBCSEBot(commands.Bot):
         # Sync global creator-set nickname (or fix any stale 'AIUB CSE Bot' server nickname)
         global_nick = await self.db.get_bot_nickname("global")
         for guild in self.guilds:
-            me = guild.me
-            if me is None:
-                continue
-            target_nick = global_nick if global_nick else ("AIUB Student Bot" if me.display_name == "AIUB CSE Bot" else None)
-            if target_nick and me.display_name != target_nick:
-                try:
-                    await me.edit(nick=target_nick)
-                    logger.info("Synced server nickname to '%s' in guild %s", target_nick, guild.name)
-                except discord.HTTPException:
-                    logger.info("Could not edit server nickname in guild %s (missing Change Nickname permission).", guild.name)
+            await self._sync_guild_nickname(guild, global_nick)
+
+    async def _sync_guild_nickname(self, guild: discord.Guild, global_nick: str | None) -> None:
+        me = guild.me
+        if me is None:
+            return
+        target_nick = global_nick if global_nick else ("AIUB Student Bot" if me.display_name == "AIUB CSE Bot" else None)
+        if target_nick and me.display_name != target_nick:
+            try:
+                await me.edit(nick=target_nick)
+                logger.info("Synced server nickname to '%s' in guild %s", target_nick, guild.name)
+            except discord.HTTPException:
+                logger.info("Could not edit server nickname in guild %s (missing Change Nickname permission).", guild.name)
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        global_nick = await self.db.get_bot_nickname("global")
+        await self._sync_guild_nickname(guild, global_nick)
 
         # Set official AIUB logo as the bot's Discord avatar automatically if not already set
         if not self._avatar_synced and self.user is not None and self.user.avatar is None and AIUB_LOGO_PATH.exists():
