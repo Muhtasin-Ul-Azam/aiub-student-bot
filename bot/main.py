@@ -172,10 +172,27 @@ class AIUBStudentBot(commands.Bot):
         # Pre-resolve creator/owner ID for instant problem notifications
         await self.owner_notifier.resolve_owner()
 
-        # Sync global creator-set nickname (or fix any stale 'AIUB CSE Bot' server nickname)
+        # Sync global creator-set nickname (seed DEFAULT_BOT_NICKNAME on fresh cloud containers)
         global_nick = await self.db.get_bot_nickname("global")
+        if not global_nick and self.settings.default_bot_nickname:
+            global_nick = self.settings.default_bot_nickname
+            await self.db.set_bot_nickname("global", global_nick)
+            logger.info("Seeded default global bot nickname: '%s'", global_nick)
         for guild in self.guilds:
             await self._sync_guild_nickname(guild, global_nick)
+
+        # Set official AIUB logo as the bot's Discord avatar automatically if not already set
+        if not self._avatar_synced and self.user is not None and self.user.avatar is None and AIUB_LOGO_PATH.exists():
+            self._avatar_synced = True
+            try:
+                await self.user.edit(avatar=AIUB_LOGO_PATH.read_bytes())
+                logger.info("Updated bot avatar to official AIUB logo (%s)", AIUB_LOGO_PATH)
+            except discord.HTTPException:
+                logger.warning("Could not update bot avatar (possibly rate-limited); continuing.")
+
+        # Use Discord's own CDN URL for the bot's AIUB logo avatar in all embeds
+        if self.user is not None:
+            set_runtime_logo_url(str(self.user.display_avatar.url))
 
     async def _sync_guild_nickname(self, guild: discord.Guild, global_nick: str | None) -> None:
         me = guild.me
@@ -192,19 +209,6 @@ class AIUBStudentBot(commands.Bot):
     async def on_guild_join(self, guild: discord.Guild) -> None:
         global_nick = await self.db.get_bot_nickname("global")
         await self._sync_guild_nickname(guild, global_nick)
-
-        # Set official AIUB logo as the bot's Discord avatar automatically if not already set
-        if not self._avatar_synced and self.user is not None and self.user.avatar is None and AIUB_LOGO_PATH.exists():
-            self._avatar_synced = True
-            try:
-                await self.user.edit(avatar=AIUB_LOGO_PATH.read_bytes())
-                logger.info("Updated bot avatar to official AIUB logo (%s)", AIUB_LOGO_PATH)
-            except discord.HTTPException:
-                logger.warning("Could not update bot avatar (possibly rate-limited); continuing.")
-
-        # Use Discord's own CDN URL for the bot's AIUB logo avatar in all embeds
-        if self.user is not None:
-            set_runtime_logo_url(str(self.user.display_avatar.url))
 
 
 def run_bot() -> None:

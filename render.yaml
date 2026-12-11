@@ -15,3 +15,5 @@ services:
         value: "gemini-3.1-flash-image"
       - key: VOICE_TTS_VOICE
         value: "en-US-AndrewNeural"
+      - key: DEFAULT_BOT_NICKNAME
+        value: "Zoro"

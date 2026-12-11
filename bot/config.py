@@ -65,6 +65,7 @@ class Settings:
     smtp_from: str
     database_path: Path
     log_level: str
+    default_bot_nickname: str = "Zoro"
 
     @property
     def project_root(self) -> Path:
@@ -126,4 +127,5 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         smtp_from=os.getenv("SMTP_FROM", "").strip(),
         database_path=db_path,
         log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
+        default_bot_nickname=os.getenv("DEFAULT_BOT_NICKNAME", "Zoro").strip(),
     )
