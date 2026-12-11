@@ -102,6 +102,7 @@ class VerificationPortalServer:
         app.router.add_get("/", self.handle_verify_page)
         app.router.add_get("/verify", self.handle_verify_page)
         app.router.add_get("/review", self.handle_review_page)
+        app.router.add_get("/favicon.ico", self.handle_favicon)
         app.router.add_get("/auth/login", self.handle_oauth_login)
         app.router.add_get("/auth/callback", self.handle_oauth_callback)
         app.router.add_post("/auth/logout", self.handle_logout)
@@ -149,6 +150,12 @@ class VerificationPortalServer:
 
     async def handle_review_page(self, request: web.Request) -> web.StreamResponse:
         return web.FileResponse(self._static_dir / "review.html")
+
+    async def handle_favicon(self, request: web.Request) -> web.StreamResponse:
+        logo = self.bot.settings.project_root / "assets" / "aiub_logo.png"
+        if logo.exists():
+            return web.FileResponse(logo, headers={"Content-Type": "image/png"})
+        return web.Response(status=204)
 
     # ------------------------------------------------------------------
     # Discord OAuth2 (identify + guilds.join)
