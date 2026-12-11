@@ -443,7 +443,17 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   <h2>6. Private Encrypted Grades, Class Schedules &amp; Exam Seat Plans</h2>
 </div>
 
-<h3>Private Grades &amp; Class Schedules</h3>
+<h3>Weekly Routine Builder (<code>/routine-add</code> &amp; <code>/routine-remove</code>)</h3>
+<p>
+  Build your weekly AIUB timetable step-by-step without uploading any files:
+</p>
+<ul>
+  <li><code>/routine-add</code> — Pick the day (<code>Sunday</code>–<code>Saturday</code>), enter your course, class time (e.g., <code>08:00 AM - 09:30 AM</code>), and optional room/section. Repeat for each course — Zoro automatically sorts your week chronologically and warns you if two classes clash!</li>
+  <li><code>/routine-remove</code> — Remove a single slot by its <code>#</code> number from <code>/schedule</code>, or clear all slots to start fresh.</li>
+  <li><code>/schedule</code> — View your complete day-by-day weekly timetable privately anytime.</li>
+</ul>
+
+<h3>Private Grades &amp; File Imports</h3>
 <p>
   Export your own grade report or class schedule from <code>portal.aiub.edu</code> (PDF, Excel, CSV, or JSON)
   and upload it with <code>/import-grades</code> or <code>/import-schedule</code>.
@@ -503,7 +513,8 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     <tr><td><code>/verify-status</code></td><td>Verification</td><td>Check and sync your Verified AIUB Student role.</td></tr>
     <tr><td><code>/verify-id</code>, <code>/seat</code></td><td>Exams</td><td>Privately link your AIUB ID and check your personal exam seat plan.</td></tr>
     <tr><td><code>/import-grades</code>, <code>/grades</code></td><td>Records</td><td>Import and privately view your Fernet-encrypted semester grades.</td></tr>
-    <tr><td><code>/import-schedule</code>, <code>/schedule</code></td><td>Records</td><td>Import and privately view your Fernet-encrypted class routine.</td></tr>
+    <tr><td><code>/routine-add</code>, <code>/routine-remove</code></td><td>Routine</td><td>Build your weekly class routine one course at a time with automatic clash detection.</td></tr>
+    <tr><td><code>/import-schedule</code>, <code>/schedule</code></td><td>Records</td><td>Import or privately view your organized weekly class timetable.</td></tr>
     <tr><td><code>/delete-my-data</code></td><td>Privacy</td><td>Permanently erase all of your stored grades, schedules, and ID data.</td></tr>
     <tr><td><code>/report-bug</code></td><td>Support</td><td>Send a bug report or feedback directly to the bot creator.</td></tr>
   </tbody>

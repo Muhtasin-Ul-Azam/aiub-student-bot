@@ -72,7 +72,8 @@ class HelpCog(commands.Cog):
                 "• `/verify-id` — Privately link your AIUB Student ID (`XX-XXXXX-X`)\n"
                 "• `/seat` — Privately check your own official exam seat assignments\n"
                 "• `/import-grades` & `/grades` — Privately import & view your grades\n"
-                "• `/import-schedule` & `/schedule` — Privately import & view your routine\n"
+                "• `/routine-add` & `/routine-remove` — Build your weekly routine one course at a time\n"
+                "• `/import-schedule` & `/schedule` — Import or view your organized weekly timetable\n"
                 "• `/delete-my-data` — Permanently delete all of your saved records"
             ),
             inline=False,

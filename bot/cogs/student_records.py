@@ -11,6 +11,7 @@ Security & privacy rules:
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 import discord
@@ -93,6 +94,114 @@ def _build_grades_embed(
     return embed
 
 
+_DAY_ORDER: dict[str, int] = {
+    "sunday": 0,
+    "sun": 0,
+    "monday": 1,
+    "mon": 1,
+    "tuesday": 2,
+    "tue": 2,
+    "wednesday": 3,
+    "wed": 3,
+    "thursday": 4,
+    "thu": 4,
+    "friday": 5,
+    "fri": 5,
+    "saturday": 6,
+    "sat": 6,
+}
+
+_CANONICAL_DAY: dict[str, str] = {
+    "sunday": "Sunday",
+    "sun": "Sunday",
+    "monday": "Monday",
+    "mon": "Monday",
+    "tuesday": "Tuesday",
+    "tue": "Tuesday",
+    "wednesday": "Wednesday",
+    "wed": "Wednesday",
+    "thursday": "Thursday",
+    "thu": "Thursday",
+    "friday": "Friday",
+    "fri": "Friday",
+    "saturday": "Saturday",
+    "sat": "Saturday",
+}
+
+_TIME_TOKEN_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
+
+
+def _normalize_day_name(raw: str | None) -> str:
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return "Unscheduled"
+    key = cleaned.lower()
+    if key in _CANONICAL_DAY:
+        return _CANONICAL_DAY[key]
+    return cleaned
+
+
+def _parse_time_range_minutes(time_str: str | None) -> tuple[int, int] | None:
+    """Parse '08:00 AM - 09:30 AM' or '11:00-12:30' into (start_min, end_min) for sorting & clash checks."""
+    if not time_str:
+        return None
+    matches = list(_TIME_TOKEN_RE.finditer(time_str))
+    if not matches:
+        return None
+
+    def _to_minutes(m: re.Match[str], fallback_ampm: str | None = None) -> int:
+        hour = int(m.group(1))
+        minute = int(m.group(2) or "0")
+        ampm = (m.group(3) or fallback_ampm or "").lower()
+        if ampm == "pm" and hour < 12:
+            hour += 12
+        elif ampm == "am" and hour == 12:
+            hour = 0
+        return hour * 60 + minute
+
+    if len(matches) >= 2:
+        end_ampm = (matches[1].group(3) or "").lower() or None
+        start_ampm = (matches[0].group(3) or "").lower() or end_ampm
+        start_m = _to_minutes(matches[0], start_ampm)
+        end_m = _to_minutes(matches[1], end_ampm)
+        if end_m < start_m and end_m < 12 * 60 and not matches[1].group(3):
+            end_m += 12 * 60
+        return (start_m, max(end_m, start_m + 30))
+
+    start_m = _to_minutes(matches[0])
+    return (start_m, start_m + 60)
+
+
+def _sort_routine_classes(classes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _key(cls: dict[str, Any]) -> tuple[int, int, str]:
+        day_norm = _normalize_day_name(cls.get("day")).lower()
+        day_rank = _DAY_ORDER.get(day_norm, 99)
+        parsed = _parse_time_range_minutes(cls.get("time"))
+        start_min = parsed[0] if parsed else 9999
+        return (day_rank, start_min, (cls.get("course") or "").lower())
+
+    return sorted(classes, key=_key)
+
+
+def _find_time_conflicts(existing: list[dict[str, Any]], day: str, time_slot: str) -> list[dict[str, Any]]:
+    new_range = _parse_time_range_minutes(time_slot)
+    if new_range is None:
+        return []
+    new_start, new_end = new_range
+    target_day = _normalize_day_name(day).lower()
+    conflicts: list[dict[str, Any]] = []
+    for cls in existing:
+        if _normalize_day_name(cls.get("day")).lower() != target_day:
+            continue
+        rng = _parse_time_range_minutes(cls.get("time"))
+        if rng is None:
+            continue
+        s, e = rng
+        if new_start < e and s < new_end:
+            conflicts.append(cls)
+    return conflicts
+
+
 def _build_schedule_embed(
     payload: dict[str, Any],
     semester: str,
@@ -101,33 +210,39 @@ def _build_schedule_embed(
     saved: bool,
 ) -> discord.Embed:
     embed = discord.Embed(
-        title=f"Your Imported Class Schedule — {semester}"[:256],
+        title=f"Your Weekly Class Routine — {semester}"[:256],
         color=AIUB_BLUE,
     )
     embed.description = (
         f"**Semester:** {semester}\n"
-        f"**Last Import:** {imported_at}\n"
-        f"**Saved Locally (Encrypted):** {'Yes (Opted In)' if saved else 'No (Session Preview Only)'}\n"
-        f"**Official Portal:** [Verify latest routine on AIUB Portal]({portal_url})"
+        f"**Last Updated:** {imported_at}\n"
+        f"**Saved Privately (Encrypted):** {'Yes' if saved else 'No (Session Preview Only)'}\n"
+        f"**Tip:** Add classes one by one with `/routine-add` or remove a slot with `/routine-remove`."
     )
 
-    classes = payload.get("classes", [])
+    classes = _sort_routine_classes(list(payload.get("classes", [])))
     if classes:
-        lines: list[str] = []
-        for cls in classes[:25]:
-            sec = f" [{cls['section']}]" if cls.get("section") else ""
-            day_time = " ".join(p for p in (cls.get("day"), cls.get("time")) if p) or "TBA"
-            room = cls.get("room") or "TBA"
-            lines.append(f"• **{cls['course']}**{sec} — {day_time} | Room: `{room}`")
-        embed.add_field(
-            name=f"Classes ({len(classes)})",
-            value=truncate_lines(lines, max_chars=1024),
-            inline=False,
-        )
+        grouped: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+        for idx, cls in enumerate(classes, start=1):
+            day_label = _normalize_day_name(cls.get("day"))
+            grouped.setdefault(day_label, []).append((idx, cls))
+
+        for day_label, items in grouped.items():
+            lines: list[str] = []
+            for idx, cls in items:
+                sec = f" [{cls['section']}]" if cls.get("section") else ""
+                time_txt = cls.get("time") or "TBA"
+                room = cls.get("room") or "TBA"
+                lines.append(f"`#{idx}` **{time_txt}** — **{cls['course']}**{sec} | Room: `{room}`")
+            embed.add_field(
+                name=f"{day_label} ({len(items)})",
+                value=truncate_lines(lines, max_chars=1024),
+                inline=False,
+            )
     else:
         embed.add_field(
-            name="Classes",
-            value="No class entries found. Upload a CSV/XLSX/PDF routine or enter manually.",
+            name="Weekly Routine",
+            value="No classes added yet! Use `/routine-add` to add your first course slot, or `/import-schedule` to import a file.",
             inline=False,
         )
 
@@ -366,16 +481,156 @@ class StudentRecordsCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @app_commands.command(
+        name="routine-add",
+        description="Build your weekly class routine one course at a time (private & encrypted).",
+    )
+    @app_commands.describe(
+        day="Day of the week for this class.",
+        course="Course code and name (e.g., CSC 2106 Data Structures).",
+        time_slot="Start and end time (e.g., 08:00 AM - 09:30 AM or 11:00 - 12:30).",
+        room="Optional room or lab (e.g., DN0312 or Annex 3 - 3201).",
+        section="Optional section (e.g., B).",
+        semester="Optional semester name (keeps your current semester if omitted).",
+    )
+    @app_commands.choices(
+        day=[
+            app_commands.Choice(name="Sunday", value="Sunday"),
+            app_commands.Choice(name="Monday", value="Monday"),
+            app_commands.Choice(name="Tuesday", value="Tuesday"),
+            app_commands.Choice(name="Wednesday", value="Wednesday"),
+            app_commands.Choice(name="Thursday", value="Thursday"),
+            app_commands.Choice(name="Saturday", value="Saturday"),
+        ]
+    )
+    async def routine_add(
+        self,
+        interaction: discord.Interaction,
+        day: app_commands.Choice[str],
+        course: str,
+        time_slot: str,
+        room: str | None = None,
+        section: str | None = None,
+        semester: str | None = None,
+    ) -> None:
+        existing = await self.bot.db.get_student_record(interaction.user.id, "schedule")
+        classes: list[dict[str, Any]] = list(existing.payload.get("classes", [])) if existing else []
+        sem = (semester or (existing.semester if existing else "") or "Current Semester").strip()
+
+        if len(classes) >= 40:
+            await interaction.response.send_message(
+                "You already have 40 class slots in your routine. Remove old slots with `/routine-remove` first.",
+                ephemeral=True,
+            )
+            return
+
+        conflicts = _find_time_conflicts(classes, day.value, time_slot.strip())
+        new_entry = {
+            "course": course.strip()[:120],
+            "section": (section or "").strip()[:20],
+            "day": day.value,
+            "time": time_slot.strip()[:60],
+            "room": (room or "TBA").strip()[:60],
+        }
+        classes.append(new_entry)
+        classes = _sort_routine_classes(classes)
+
+        payload = {"classes": classes, "source": "routine_builder"}
+        updated_at = await self.bot.db.save_student_record(
+            discord_user_id=interaction.user.id,
+            record_type="schedule",
+            semester=sem,
+            payload=payload,
+        )
+
+        embed = _build_schedule_embed(
+            payload=payload,
+            semester=sem,
+            imported_at=updated_at,
+            portal_url=self.bot.settings.aiub_portal_url,
+            saved=True,
+        )
+        notice = f"Added **{new_entry['course']}** ({day.value}, `{new_entry['time']}`) to your weekly routine!"
+        if conflicts:
+            conflict_names = ", ".join(f"**{c['course']}** (`{c.get('time', 'TBA')}`)" for c in conflicts[:3])
+            notice += f"\n⚠️ **Time Clash Detected on {day.value}:** overlaps with {conflict_names}. Use `/routine-remove` if you want to fix it."
+
+        await interaction.response.send_message(content=notice, embed=embed, ephemeral=True)
+
+    @app_commands.command(
+        name="routine-remove",
+        description="Remove a class slot from your weekly routine (or clear all slots).",
+    )
+    @app_commands.describe(
+        slot_number="Slot number shown in /schedule (e.g., 1, 2, 3).",
+        clear_all="Set True to clear your entire weekly routine and start fresh.",
+    )
+    async def routine_remove(
+        self,
+        interaction: discord.Interaction,
+        slot_number: int | None = None,
+        clear_all: bool = False,
+    ) -> None:
+        existing = await self.bot.db.get_student_record(interaction.user.id, "schedule")
+        if existing is None or not existing.payload.get("classes"):
+            await interaction.response.send_message(
+                "Your weekly routine is already empty! Use `/routine-add` to start building it.",
+                ephemeral=True,
+            )
+            return
+
+        classes = _sort_routine_classes(list(existing.payload.get("classes", [])))
+        if clear_all:
+            payload = {"classes": [], "source": "routine_builder"}
+            await self.bot.db.save_student_record(
+                discord_user_id=interaction.user.id,
+                record_type="schedule",
+                semester=existing.semester,
+                payload=payload,
+            )
+            await interaction.response.send_message(
+                f"Cleared all **{len(classes)}** class slot(s) from your weekly routine. Start fresh anytime with `/routine-add`!",
+                ephemeral=True,
+            )
+            return
+
+        if slot_number is None or slot_number < 1 or slot_number > len(classes):
+            await interaction.response.send_message(
+                f"Please enter a valid `slot_number` between `1` and `{len(classes)}` (check numbers with `/schedule`), or set `clear_all: True`.",
+                ephemeral=True,
+            )
+            return
+
+        removed = classes.pop(slot_number - 1)
+        payload = {"classes": classes, "source": "routine_builder"}
+        updated_at = await self.bot.db.save_student_record(
+            discord_user_id=interaction.user.id,
+            record_type="schedule",
+            semester=existing.semester,
+            payload=payload,
+        )
+        embed = _build_schedule_embed(
+            payload=payload,
+            semester=existing.semester,
+            imported_at=updated_at,
+            portal_url=self.bot.settings.aiub_portal_url,
+            saved=True,
+        )
+        await interaction.response.send_message(
+            content=f"Removed **#{slot_number} — {removed['course']}** ({removed.get('day', '')} `{removed.get('time', '')}`).",
+            embed=embed,
+            ephemeral=True,
+        )
+
+    @app_commands.command(
         name="schedule",
-        description="Privately view your own imported class schedule (visible only to you).",
+        description="Privately view your weekly class routine (visible only to you).",
     )
     async def schedule(self, interaction: discord.Interaction) -> None:
         record = await self.bot.db.get_student_record(interaction.user.id, "schedule")
-        if record is None:
+        if record is None or not record.payload.get("classes"):
             await interaction.response.send_message(
-                "You do not have any saved class schedule.\n"
-                "Use `/import-schedule` (with `save_opt_in: True`) to import your own routine from "
-                f"{self.bot.settings.aiub_portal_url}.",
+                "You do not have any saved classes yet.\n"
+                "Build your weekly routine one course at a time with `/routine-add`, or import a file with `/import-schedule`!",
                 ephemeral=True,
             )
             return

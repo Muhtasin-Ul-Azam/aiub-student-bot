@@ -55,13 +55,14 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 - **`/ask` & `/tutor`:** Step-by-step explanations for CSE, EEE, Engineering, BBA, FASS, Math, and general coursework.
 - **`/email`:** Structured academic email drafts (makeup exams, consultations, absence notices, grade reviews, thesis/internship inquiries) using safe `[Your Full Name]` and `[Your AIUB Student ID]` placeholders.
 
-### 6. Private Encrypted Grades, Class Schedules & Exam Seat Plans
-- **`/import-grades`, `/import-schedule`, `/grades`, `/schedule`, `/delete-my-data`:** Students export their own reports from `portal.aiub.edu` (PDF, `.xlsx`, `.csv`, `.json`). Parsed in memory, raw files never saved to disk, Fernet-encrypted at rest only if opted in, always ephemeral, and erasable anytime.
+### 6. Weekly Routine Builder, Private Encrypted Records & Exam Seat Plans
+- **`/routine-add`, `/routine-remove`, `/schedule`:** Build your weekly AIUB timetable one course at a time (Sunday–Saturday) with automatic chronological sorting, time-clash warnings, and private Fernet-encrypted storage — no file upload required!
+- **`/import-grades`, `/import-schedule`, `/grades`, `/delete-my-data`:** Optionally import exported reports from `portal.aiub.edu` (PDF, `.xlsx`, `.csv`, `.json`). Parsed in memory, raw files never saved to disk, Fernet-encrypted at rest only if opted in, always ephemeral, and erasable anytime.
 - **`/verify-id`, `/seat`, `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete`:** Verified students see only their own exam room, building, date, time slot, and seat number in a private reply. Ambiguous rows, CR uploads, and conflicting revisions require admin approval.
 
 ---
 
-## Student Command Reference (19 Core Commands)
+## Student Command Reference (21 Core Commands)
 
 | Command | Category | Description |
 | :--- | :--- | :--- |
@@ -75,7 +76,8 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 | `/verify-status` | Verification | Sync your `Verified AIUB Student` role |
 | `/verify-id`, `/seat` | Exams | Link your AIUB ID privately and look up your exam seat |
 | `/import-grades`, `/grades` | Records | Import and privately view Fernet-encrypted grades |
-| `/import-schedule`, `/schedule` | Records | Import and privately view Fernet-encrypted class routine |
+| `/routine-add`, `/routine-remove` | Routine | Build your weekly timetable one course at a time (with clash detection) |
+| `/import-schedule`, `/schedule` | Records | Import or privately view your organized weekly timetable |
 | `/delete-my-data` | Privacy | Permanently erase all your saved student records |
 | `/report-bug` | Support | Report an issue directly to the bot creator |
 

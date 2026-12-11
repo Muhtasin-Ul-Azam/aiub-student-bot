@@ -482,3 +482,28 @@ async def test_auto_verify_aiub_email_and_otp_lifecycle(tmp_path: Path) -> None:
         assert await db.is_user_verified_aiub(8001) is True
     finally:
         await db.close()
+
+
+def test_weekly_routine_sorting_and_clash_detection() -> None:
+    from bot.cogs.student_records import (
+        _find_time_conflicts,
+        _parse_time_range_minutes,
+        _sort_routine_classes,
+    )
+
+    assert _parse_time_range_minutes("08:00 AM - 09:30 AM") == (480, 570)
+    assert _parse_time_range_minutes("02:00 PM - 03:30 PM") == (840, 930)
+    assert _parse_time_range_minutes("11:00 - 12:30") == (660, 750)
+
+    unsorted = [
+        {"day": "Tuesday", "time": "02:00 PM - 03:30 PM", "course": "Algorithms"},
+        {"day": "Sunday", "time": "11:00 AM - 12:30 PM", "course": "Calculus"},
+        {"day": "Sunday", "time": "08:00 AM - 09:30 AM", "course": "Data Structures"},
+    ]
+    ordered = _sort_routine_classes(unsorted)
+    assert [c["course"] for c in ordered] == ["Data Structures", "Calculus", "Algorithms"]
+
+    # Overlapping slot on Sunday should be detected; non-overlapping slot should not
+    clashes = _find_time_conflicts(ordered, "Sunday", "09:00 AM - 10:30 AM")
+    assert len(clashes) == 1 and clashes[0]["course"] == "Data Structures"
+    assert _find_time_conflicts(ordered, "Sunday", "02:00 PM - 03:30 PM") == []
