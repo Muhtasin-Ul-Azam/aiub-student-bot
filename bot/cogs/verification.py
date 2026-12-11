@@ -57,11 +57,77 @@ class VerificationCog(commands.Cog):
     @expire_submissions_loop.before_loop
     async def before_expire_submissions_loop(self) -> None:
         await self.bot.wait_until_ready()
-        if os.getenv("TEST_VERIFY_SETUP_ON_START") == "1" and not self._startup_verify_test_ran:
+        if not self._startup_verify_test_ran:
             self._startup_verify_test_ran = True
             for guild in list(self.bot.guilds):
-                res = await self.configure_guild_verification(guild, require_verified_role=True, lock_existing_channels=True)
-                logger.info("Verification test-run in guild '%s' (%s): %s", guild.name, guild.id, res)
+                res = await self.configure_guild_verification(
+                    guild,
+                    require_verified_role=True,
+                    lock_existing_channels=True,
+                    post_banner_if_missing=True,
+                )
+                logger.info("Auto-enforced AIUB verification lock in guild '%s' (%s): %s", guild.name, guild.id, res)
+
+    async def _lock_channel_for_verification(
+        self,
+        ch: discord.abc.GuildChannel,
+        default_role: discord.Role,
+        verified_role: discord.Role,
+    ) -> bool:
+        """Deny @everyone from viewing/entering a channel or category; unlock strictly for Verified AIUB Student."""
+        try:
+            if isinstance(ch, discord.CategoryChannel):
+                await ch.set_permissions(
+                    default_role,
+                    view_channel=False,
+                    send_messages=False,
+                    connect=False,
+                    reason="AIUB verification lockdown: unverified members cannot access server sections",
+                )
+                await ch.set_permissions(
+                    verified_role,
+                    view_channel=True,
+                    send_messages=True,
+                    connect=True,
+                    read_message_history=True,
+                    reason="AIUB verification lockdown: unlock for Verified AIUB Student",
+                )
+                return True
+            if isinstance(ch, (discord.TextChannel, discord.ForumChannel)):
+                await ch.set_permissions(
+                    default_role,
+                    view_channel=False,
+                    send_messages=False,
+                    read_message_history=False,
+                    reason="AIUB verification lockdown: unverified members must verify first",
+                )
+                await ch.set_permissions(
+                    verified_role,
+                    view_channel=True,
+                    send_messages=True,
+                    read_message_history=True,
+                    reason="AIUB verification lockdown: unlock for Verified AIUB Student",
+                )
+                return True
+            if isinstance(ch, (discord.VoiceChannel, discord.StageChannel)):
+                await ch.set_permissions(
+                    default_role,
+                    view_channel=False,
+                    connect=False,
+                    speak=False,
+                    reason="AIUB verification lockdown: unverified members must verify first",
+                )
+                await ch.set_permissions(
+                    verified_role,
+                    view_channel=True,
+                    connect=True,
+                    speak=True,
+                    reason="AIUB verification lockdown: unlock for Verified AIUB Student",
+                )
+                return True
+        except discord.HTTPException:
+            return False
+        return False
 
     async def configure_guild_verification(
         self,
@@ -69,8 +135,9 @@ class VerificationCog(commands.Cog):
         *,
         require_verified_role: bool = True,
         lock_existing_channels: bool = True,
+        post_banner_if_missing: bool = False,
     ) -> dict[str, object]:
-        """Set up Verified AIUB Student role, #verify channel, and existing-member channel gate for a guild."""
+        """Set up Verified AIUB Student role, #verify channel, and strict server-wide channel lockdown."""
         me = guild.me
         if me is None or not (me.guild_permissions.manage_roles and me.guild_permissions.manage_channels):
             return {"ok": False, "reason": "Missing Manage Roles or Manage Channels permission"}
@@ -96,6 +163,19 @@ class VerificationCog(commands.Cog):
                 topic="Private AIUB ID verification gate. Never post ID photos in Discord!",
                 reason="AIUB Student Bot verification gate setup",
             )
+        else:
+            # Ensure #verify permissions stay strictly enforced on every sync
+            try:
+                await verify_chan.set_permissions(
+                    guild.default_role,
+                    view_channel=True,
+                    send_messages=False,
+                    read_message_history=True,
+                )
+                await verify_chan.set_permissions(role, view_channel=False)
+                await verify_chan.set_permissions(me, view_channel=True, send_messages=True, embed_links=True)
+            except discord.HTTPException:
+                pass
 
         await self.bot.db.set_guild_verification_config(
             guild.id,
@@ -109,38 +189,36 @@ class VerificationCog(commands.Cog):
             for ch in list(guild.channels):
                 if ch.id == verify_chan.id:
                     continue
-                if isinstance(ch, (discord.TextChannel, discord.VoiceChannel, discord.ForumChannel, discord.StageChannel)):
-                    try:
-                        await ch.set_permissions(
-                            guild.default_role,
-                            view_channel=False,
-                            reason="AIUB verification gate: existing unverified members must verify first",
-                        )
-                        await ch.set_permissions(
-                            role,
-                            view_channel=True,
-                            reason="AIUB verification gate: unlock for Verified AIUB Student",
-                        )
-                        locked_count += 1
-                    except discord.HTTPException:
-                        pass
+                if await self._lock_channel_for_verification(ch, guild.default_role, role):
+                    locked_count += 1
 
         verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={guild.id}"
-        embed = discord.Embed(
-            title="AIUB Student Automatic 24/7 Verification",
-            description=(
-                "Both **new and existing members** without the `Verified AIUB Student` role can verify **automatically in ~30 seconds** using their official `@student.aiub.edu` email:\n\n"
-                f"🔗 **[Open Private AIUB Verification Page]({verify_url})**\n\n"
-                "1. Sign in with Discord.\n"
-                "2. Scan your AIUB ID card locally (optional, auto-fills your ID) or enter your `XX-XXXXX-X` ID.\n"
-                "3. Enter the 6-digit code sent to your `@student.aiub.edu` Outlook inbox to unlock **`Verified AIUB Student`** instantly!\n"
-                "• **Can't find the verification code email?** Check your Outlook **Junk Email** folder or **Other** tab (and mark it *Not junk*).\n"
-                "• **Never** post ID card photos in Discord or DMs. Check your status anytime with `/verify-status`."
-            ),
-            color=AIUB_BLUE,
-        )
-        apply_aiub_branding(embed, footer_text="Automatic 24/7 Verification • No ID photos stored", show_thumbnail=True)
-        await verify_chan.send(embed=embed)
+        should_post = True
+        if post_banner_if_missing:
+            try:
+                async for msg in verify_chan.history(limit=6):
+                    if self.bot.user and msg.author.id == self.bot.user.id and msg.embeds:
+                        should_post = False
+                        break
+            except discord.HTTPException:
+                pass
+
+        if should_post:
+            embed = discord.Embed(
+                title="AIUB Student Automatic 24/7 Verification",
+                description=(
+                    "Both **new and existing members** without the `Verified AIUB Student` role must verify **automatically in ~30 seconds** using their official `@student.aiub.edu` email to unlock server channels:\n\n"
+                    f"🔗 **[Open Private AIUB Verification Page]({verify_url})**\n\n"
+                    "1. Sign in with Discord.\n"
+                    "2. Scan your AIUB ID card locally (front & back) and enter your `XX-XXXXX-X` ID.\n"
+                    "3. Enter the 6-digit code sent to your `@student.aiub.edu` Outlook inbox to unlock **`Verified AIUB Student`** instantly!\n"
+                    "• **Can't find the verification code email?** Check your Outlook **Junk Email** folder or **Other** tab (and mark it *Not junk*).\n"
+                    "• **Never** post ID card photos in Discord or DMs. Check your status anytime with `/verify-status`."
+                ),
+                color=AIUB_BLUE,
+            )
+            apply_aiub_branding(embed, footer_text="Automatic 24/7 Verification • All channels locked until verified", show_thumbnail=True)
+            await verify_chan.send(embed=embed)
 
         return {
             "ok": True,
@@ -151,17 +229,51 @@ class VerificationCog(commands.Cog):
         }
 
     @commands.Cog.listener()
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        """Automatically take over verification lockdown the moment the bot joins ANY server."""
+        res = await self.configure_guild_verification(
+            guild,
+            require_verified_role=True,
+            lock_existing_channels=True,
+            post_banner_if_missing=True,
+        )
+        logger.info("Auto-locked newly joined guild '%s' (%s): %s", guild.name, guild.id, res)
+
+    @commands.Cog.listener()
+    async def on_guild_channel_create(self, channel: discord.abc.GuildChannel) -> None:
+        """Automatically lock any newly created channel/category behind Verified AIUB Student."""
+        guild = channel.guild
+        cfg = await self.bot.db.get_guild_verification_config(guild.id)
+        if not cfg or not cfg.get("verified_role_id"):
+            return
+        if cfg.get("verify_channel_id") and channel.id == int(cfg["verify_channel_id"]):
+            return
+        if channel.name.lower() == VERIFY_CHANNEL_NAME:
+            return
+        role = guild.get_role(int(cfg["verified_role_id"]))
+        if role is not None:
+            await self._lock_channel_for_verification(channel, guild.default_role, role)
+
+    @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member) -> None:
         if member.bot:
             return
         cfg = await self.bot.db.get_guild_verification_config(member.guild.id)
         if not cfg:
-            return
+            await self.configure_guild_verification(
+                member.guild,
+                require_verified_role=True,
+                lock_existing_channels=True,
+                post_banner_if_missing=True,
+            )
+            cfg = await self.bot.db.get_guild_verification_config(member.guild.id)
+            if not cfg:
+                return
 
         role_id = cfg.get("verified_role_id")
         role = member.guild.get_role(int(role_id)) if role_id else None
 
-        # If already approved on the private verification page, assign the Verified AIUB Student role
+        # If already verified on the private verification page, assign Verified AIUB Student immediately
         if await self.bot.db.is_user_verified_aiub(member.id):
             if role is not None:
                 try:
@@ -170,20 +282,28 @@ class VerificationCog(commands.Cog):
                     pass
             return
 
-        # Otherwise direct unverified members to #verify (never ask for ID photos in Discord!)
+        verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={member.guild.id}"
+        # Notify the new member in #verify AND via DM so they immediately know how to unlock the server
         ch_id = cfg.get("verify_channel_id")
         ch = member.guild.get_channel(int(ch_id)) if ch_id else None
         if isinstance(ch, discord.TextChannel):
-            verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={member.guild.id}"
             try:
                 await ch.send(
-                    f"Welcome {member.mention}! To unlock student channels, please complete private AIUB ID verification here:\n"
-                    f"🔗 {verify_url}\n"
-                    "*(Never post ID card photos in Discord — all uploads are end-to-end encrypted in your browser on the private page.)*",
-                    delete_after=120,
+                    f"Welcome {member.mention}! All server sections are locked until you verify as an AIUB student.\n"
+                    f"🔗 **Verify automatically in ~30s:** {verify_url}\n"
+                    "*(Check your Outlook Junk/Other folder if you don't see the 6-digit code email!)*",
+                    delete_after=180,
                 )
             except discord.HTTPException:
                 pass
+        try:
+            await member.send(
+                f"Welcome to **{member.guild.name}**! To unlock all channels in this server, verify your AIUB student status here:\n"
+                f"🔗 {verify_url}\n"
+                "*(Automatic 24/7 verification via your `@student.aiub.edu` email — check Outlook Junk/Other if needed.)*"
+            )
+        except discord.HTTPException:
+            pass
 
     @app_commands.command(
         name="setup-verification",

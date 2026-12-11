@@ -517,13 +517,25 @@ class VerificationPortalServer:
             attempts = await self.bot.db.increment_verification_otp_attempts(uid)
             return web.json_response({"error": f"Incorrect code ({attempts}/5 attempts)."}, status=400)
 
-        # OTP verified! Delete OTP, admit student to target Discord server(s), delete any old blobs, send Welcome email!
+        # OTP verified! Delete OTP, admit student to ALL Discord servers, notify creator DM, delete blobs, send Welcome email!
         await self.bot.db.delete_verification_otp(uid)
         target_gid = sess.get("guild_id")
-        admit_note = await self._admit_approved_student(uid, self._oauth_tokens.get(uid), target_guild_id=target_gid)
+        admit_note, unlocked_guilds = await self._admit_approved_student(
+            uid,
+            self._oauth_tokens.get(uid),
+            target_guild_id=target_gid,
+        )
         old_front, old_back = await self.bot.db.mark_auto_verified(uid, sess["username"], admit_note)
         delete_blob_files(old_front, old_back)
         self._oauth_tokens.pop(uid, None)
+
+        # Immediately notify the creator's Discord inbox whenever ANY student verifies!
+        await self._notify_creator_student_verified(
+            user_id=uid,
+            username=sess["username"],
+            unlocked_guilds=unlocked_guilds,
+            method="Automatic 24/7 @student.aiub.edu Verification",
+        )
 
         # Send immediate transactional welcome email to @student.aiub.edu
         congrats_map = getattr(self, "_pending_congrats_email", {})
@@ -622,13 +634,19 @@ class VerificationPortalServer:
 
         admit_note = ""
         if action == "approve":
-            admit_note = await self._admit_approved_student(
+            admit_note, unlocked_guilds = await self._admit_approved_student(
                 target_uid,
                 sub.get("oauth_access_token"),
                 target_guild_id=sub.get("target_guild_id"),
             )
             new_status = "approved"
             final_note = note or admit_note or "Approved! Welcome to the AIUB Student server."
+            await self._notify_creator_student_verified(
+                user_id=target_uid,
+                username=sub.get("discord_username") or str(target_uid),
+                unlocked_guilds=unlocked_guilds,
+                method="Creator Manual Approval",
+            )
         elif action == "resubmit":
             new_status = "resubmit_requested"
             final_note = note or "One or both ID photos were unclear/incomplete. Please retake and resubmit."
@@ -643,48 +661,82 @@ class VerificationPortalServer:
 
         return web.json_response({"ok": True, "status": new_status, "note": final_note})
 
+    async def _notify_creator_student_verified(
+        self,
+        *,
+        user_id: int,
+        username: str,
+        unlocked_guilds: list[str],
+        method: str,
+    ) -> None:
+        """Send an instant DM notification to the bot creator's Discord inbox whenever a student gets verified."""
+        try:
+            owner = await self.bot.owner_notifier.resolve_owner()
+            if owner is None:
+                return
+            now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            servers_text = ", ".join(f"**{g}**" for g in unlocked_guilds) if unlocked_guilds else "Recorded globally (ready for any server)"
+            embed = discord.Embed(
+                title="✅ New AIUB Student Verified!",
+                description=(
+                    f"• **Student:** {username} (<@{user_id}> | `{user_id}`)\n"
+                    f"• **Method:** {method}\n"
+                    f"• **Servers Unlocked:** {servers_text}\n"
+                    f"• **Time:** `{now_utc}`"
+                ),
+                color=discord.Color.green(),
+            )
+            embed.set_footer(text="AIUB Student Bot • Automatic Verification Notification")
+            await owner.send(embed=embed)
+        except Exception:
+            logger.warning("Could not send creator verification DM notification for user %s", user_id)
+
     async def _admit_approved_student(
         self,
         user_id: int,
         oauth_access_token: str | None,
         *,
         target_guild_id: int | None = None,
-    ) -> str:
-        """Add approved Discord user to target guild (via guilds.join) and/or assign Verified AIUB Student role across servers."""
-        target_guilds: list[discord.Guild] = []
+    ) -> tuple[str, list[str]]:
+        """Unlock Verified AIUB Student across EVERY connected server the student is in (and add to target server)."""
+        target_guilds: list[discord.Guild] = list(self.bot.guilds)
+        # Prioritize target_guild_id first if specified
         if target_guild_id:
-            g = self.bot.get_guild(int(target_guild_id))
-            if g:
-                target_guilds.append(g)
-        elif self.bot.settings.verify_guild_id:
-            g = self.bot.get_guild(self.bot.settings.verify_guild_id)
-            if g:
-                target_guilds.append(g)
+            tg = self.bot.get_guild(int(target_guild_id))
+            if tg and tg in target_guilds:
+                target_guilds.remove(tg)
+                target_guilds.insert(0, tg)
 
-        # Also grant Verified AIUB Student role in any other server where the user is already a member
-        for g in list(self.bot.guilds):
-            if g not in target_guilds and (not target_guilds or g.get_member(user_id) is not None):
-                target_guilds.append(g)
-
-        admitted = 0
+        unlocked_guilds: list[str] = []
         for guild in target_guilds:
             cfg = await self.bot.db.get_guild_verification_config(guild.id)
             role_id = cfg["verified_role_id"] if cfg else None
+            role = guild.get_role(int(role_id)) if role_id else None
+            if role is None:
+                role = discord.utils.find(lambda r: r.name.lower() == "verified aiub student", guild.roles)
+                role_id = role.id if role else None
+
             member = guild.get_member(user_id)
+            if member is None:
+                try:
+                    member = await guild.fetch_member(user_id)
+                except (discord.NotFound, discord.HTTPException):
+                    member = None
 
             if member is not None:
-                if role_id:
-                    role = guild.get_role(int(role_id))
-                    if role is not None:
-                        try:
-                            await member.add_roles(role, reason="AIUB ID verification approved by creator")
-                            admitted += 1
-                        except Exception:
-                            logger.warning("Could not assign verified role in guild %s", guild.name)
+                if role is not None:
+                    try:
+                        await member.add_roles(role, reason="AIUB Student Bot verification approved")
+                        unlocked_guilds.append(guild.name)
+                    except Exception:
+                        logger.warning("Could not assign verified role in guild %s", guild.name)
                 continue
 
-            # Not yet in server -> add them directly using their Discord OAuth2 guilds.join token!
-            if oauth_access_token:
+            # Not yet in server -> add them to the target server using their Discord OAuth2 guilds.join token
+            is_primary_target = (target_guild_id and guild.id == int(target_guild_id)) or (
+                not target_guild_id and self.bot.settings.verify_guild_id and guild.id == self.bot.settings.verify_guild_id
+            )
+            if oauth_access_token and is_primary_target:
                 payload: dict[str, Any] = {"access_token": oauth_access_token}
                 if role_id:
                     payload["roles"] = [str(role_id)]
@@ -696,12 +748,15 @@ class VerificationPortalServer:
                             headers={"Authorization": f"Bot {self.bot.settings.discord_token}"},
                         ) as resp:
                             if resp.status in (201, 204):
-                                admitted += 1
+                                unlocked_guilds.append(guild.name)
                             else:
                                 logger.warning("Discord guilds.join returned HTTP %s for guild %s", resp.status, guild.id)
                 except Exception:
                     logger.warning("Failed to add approved student to guild %s", guild.id)
 
-        if admitted > 0:
-            return f"Approved! Added/verified in {admitted} server(s) with the Verified AIUB Student role."
-        return "Approved! Verification status recorded."
+        if unlocked_guilds:
+            return (
+                f"Approved! Unlocked Verified AIUB Student access in {len(unlocked_guilds)} server(s): {', '.join(unlocked_guilds)}.",
+                unlocked_guilds,
+            )
+        return ("Approved! Verification status recorded.", unlocked_guilds)

@@ -37,9 +37,16 @@ COGS = (
 class AIUBStudentBot(commands.Bot):
     """Modular slash-command, DM/chat, and voice-enabled Discord bot for AIUB students."""
 
-    def __init__(self, settings: Settings, *, enable_message_content: bool = True) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        enable_message_content: bool = True,
+        enable_members: bool = True,
+    ) -> None:
         intents = discord.Intents.default()
         intents.voice_states = True
+        intents.members = enable_members
         intents.message_content = enable_message_content
         super().__init__(command_prefix="!", intents=intents)
 
@@ -234,12 +241,17 @@ def run_bot() -> None:
         raise SystemExit("DISCORD_TOKEN is missing in .env. Copy .env.example to .env and configure it first.")
 
     try:
-        bot = AIUBStudentBot(settings, enable_message_content=True)
+        bot = AIUBStudentBot(settings, enable_message_content=True, enable_members=True)
         bot.run(settings.discord_token, log_handler=None)
     except discord.errors.PrivilegedIntentsRequired:
         logger.warning(
-            "Message Content Intent is not enabled in Discord Developer Portal yet. "
-            "Falling back to default intents (DMs, @mentions, slash commands, and voice chat still work!)."
+            "One or more privileged intents (Server Members / Message Content) are not enabled in Discord Developer Portal. "
+            "Trying fallback with Message Content only..."
         )
-        bot = AIUBStudentBot(settings, enable_message_content=False)
-        bot.run(settings.discord_token, log_handler=None)
+        try:
+            bot = AIUBStudentBot(settings, enable_message_content=True, enable_members=False)
+            bot.run(settings.discord_token, log_handler=None)
+        except discord.errors.PrivilegedIntentsRequired:
+            logger.warning("Falling back to default intents.")
+            bot = AIUBStudentBot(settings, enable_message_content=False, enable_members=False)
+            bot.run(settings.discord_token, log_handler=None)
