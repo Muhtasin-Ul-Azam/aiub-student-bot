@@ -573,8 +573,9 @@ class VerificationPortalServer:
             attempts = await self.bot.db.increment_verification_otp_attempts(uid)
             return web.json_response({"error": f"Incorrect code ({attempts}/5 attempts)."}, status=400)
 
-        # OTP verified! Delete OTP, admit student to ALL Discord servers, notify creator DM, delete blobs, send Welcome email!
+        # OTP verified! Delete OTP, admit student to ALL Discord servers, enroll in DM notices, notify creator DM, send Welcome email!
         await self.bot.db.delete_verification_otp(uid)
+        await self.bot.db.ensure_dm_notice_subscriber(uid)
         target_gid = sess.get("guild_id")
         admit_note, unlocked_guilds = await self._admit_approved_student(
             uid,

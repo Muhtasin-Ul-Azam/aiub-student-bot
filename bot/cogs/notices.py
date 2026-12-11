@@ -319,6 +319,13 @@ class NoticesCog(commands.Cog):
     @poll_notices.before_loop
     async def before_poll_notices(self) -> None:
         await self.bot.wait_until_ready()
+        # Always ensure the creator is enrolled in automatic DM inbox notices on every cloud boot
+        try:
+            owner = await self.bot.owner_notifier.resolve_owner()
+            if owner is not None:
+                await self.bot.db.ensure_dm_notice_subscriber(owner.id)
+        except Exception:
+            pass
         if os.getenv("TEST_BROADCAST_ON_START") == "1" and not self._startup_test_ran:
             self._startup_test_ran = True
             await self.run_latest_notice_broadcast()
