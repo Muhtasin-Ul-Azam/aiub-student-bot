@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: aiub-student-bot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: VERIFY_PORTAL_ENABLED
+        value: "true"
+      - key: VERIFY_PORTAL_HOST
+        value: "0.0.0.0"
+      - key: GEMINI_TEXT_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: GEMINI_IMAGE_MODEL
+        value: "gemini-3.1-flash-image"
+      - key: VOICE_TTS_VOICE
+        value: "en-US-AndrewNeural"

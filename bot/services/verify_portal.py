@@ -100,6 +100,7 @@ class VerificationPortalServer:
     def create_app(self) -> web.Application:
         app = web.Application(client_max_size=30 * 1024 * 1024)
         app.router.add_get("/", self.handle_verify_page)
+        app.router.add_get("/health", self.handle_health)
         app.router.add_get("/verify", self.handle_verify_page)
         app.router.add_get("/review", self.handle_review_page)
         app.router.add_get("/favicon.ico", self.handle_favicon)
@@ -144,6 +145,9 @@ class VerificationPortalServer:
     # ------------------------------------------------------------------
     # Static Pages
     # ------------------------------------------------------------------
+
+    async def handle_health(self, request: web.Request) -> web.Response:
+        return web.json_response({"ok": True, "bot": "AIUB Student Bot", "ready": self.bot.is_ready()})
 
     async def handle_verify_page(self, request: web.Request) -> web.StreamResponse:
         return web.FileResponse(self._static_dir / "verify.html")
