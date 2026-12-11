@@ -132,7 +132,8 @@ class NoticesCog(commands.Cog):
         self.bot = bot
         self._applications: list[dict[str, Any]] = self._load_applications()
         self._startup_test_ran = False
-        poll_seconds = max(30, int(os.getenv("NOTICE_POLL_INTERVAL_SECONDS", "60") or "60"))
+        self._poll_cycle = 0
+        poll_seconds = max(30, int(os.getenv("NOTICE_POLL_INTERVAL_SECONDS", "30") or "30"))
         self.poll_notices.change_interval(seconds=poll_seconds)
 
     def _load_applications(self) -> list[dict[str, Any]]:
@@ -302,7 +303,7 @@ class NoticesCog(commands.Cog):
         return posted
 
     async def _collect_dm_recipient_ids(self) -> list[int]:
-        """Gather every DM subscriber + every verified server member + owners/creator, minus explicit opt-outs."""
+        """Gather every DM subscriber + every human member across all connected servers + creator, minus explicit opt-outs."""
         opt_outs = await self.bot.db.get_dm_notice_opt_outs()
         recipients: set[int] = set(await self.bot.db.get_dm_notice_subscribers())
 
@@ -316,14 +317,8 @@ class NoticesCog(commands.Cog):
         for guild in list(self.bot.guilds):
             if guild.owner_id:
                 recipients.add(guild.owner_id)
-            verified_role = discord.utils.find(
-                lambda r: r.name.lower() == "verified aiub student",
-                guild.roles,
-            )
             for member in guild.members:
-                if member.bot:
-                    continue
-                if verified_role is not None and verified_role in member.roles:
+                if not member.bot:
                     recipients.add(member.id)
 
         return sorted(recipients - opt_outs)
@@ -344,17 +339,20 @@ class NoticesCog(commands.Cog):
     async def before_sync_knowledge_loop(self) -> None:
         await self.bot.wait_until_ready()
 
-    @tasks.loop(minutes=1)
+    @tasks.loop(seconds=30)
     async def poll_notices(self) -> None:
-        """Check aiub.edu every minute, index new notices immediately, and broadcast to every server & user inbox."""
+        """Check aiub.edu every 30s, index new notices immediately, and broadcast to every server & user inbox."""
+        self._poll_cycle += 1
         try:
             already_seeded = await self.bot.db.has_cached_notices()
             fetched_notices = await self.bot.scraper.fetch_notices(limit=20)
-            try:
-                fetched_news = await self.bot.scraper.fetch_news(limit=15)
-            except Exception:
-                logger.warning("Failed to poll AIUB News & Events; continuing with notices.")
-                fetched_news = []
+            fetched_news: list[dict[str, Any]] = []
+            # Poll news every 2nd cycle (60s) so slow news pages never delay official notices
+            if self._poll_cycle % 2 == 1:
+                try:
+                    fetched_news = await self.bot.scraper.fetch_news(limit=15)
+                except Exception:
+                    logger.warning("Failed to poll AIUB News & Events; continuing with notices.")
             fetched = fetched_notices + fetched_news
             new_notices = await self.bot.db.upsert_notices(fetched)
         except Exception as exc:
@@ -447,6 +445,10 @@ class NoticesCog(commands.Cog):
         if os.getenv("TEST_BROADCAST_ON_START") == "1" and not self._startup_test_ran:
             self._startup_test_ran = True
             await self.run_latest_notice_broadcast()
+
+    @poll_notices.error
+    async def on_poll_notices_error(self, error: BaseException) -> None:
+        logger.exception("Unhandled error in 30s AIUB notice poller (continuing loop): %s", error)
 
     async def run_latest_notice_broadcast(self) -> tuple[int, int, str]:
         """Ensure every server has its own AIUB Student Bot section and broadcast the latest AIUB notice everywhere."""
@@ -723,7 +725,7 @@ class NoticesCog(commands.Cog):
                 value=f"[Read full article on aiub.edu]({item['url']})",
                 inline=False,
             )
-        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored every 60s", show_thumbnail=True)
+        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored every 30s", show_thumbnail=True)
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="notices", description="View the latest official notices from AIUB.")

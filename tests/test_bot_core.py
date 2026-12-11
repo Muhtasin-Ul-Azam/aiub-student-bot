@@ -743,9 +743,8 @@ async def test_realtime_notice_dm_recipients_and_opt_outs(tmp_path: Path) -> Non
         cog.bot = dummy_bot
 
         recipients = await cog._collect_dm_recipient_ids()
-        assert set(recipients) == {101, 303, 888, 999}
+        assert set(recipients) == {101, 303, 404, 888, 999}
         assert 202 not in recipients  # Opted out
-        assert 404 not in recipients  # Unverified
         assert 505 not in recipients  # Bot
     finally:
         await db.close()
