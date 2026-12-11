@@ -1,11 +1,18 @@
-"""Async SMTP email sender for AIUB @student.aiub.edu OTP verification & congratulations emails."""
+"""Async SMTP email sender for AIUB @student.aiub.edu OTP verification & welcome emails.
+
+Formatted with RFC-5322 headers (Date, Message-ID, Reply-To) and clean
+multipart text/plain + transactional text/html to maximize inbox deliverability
+with Microsoft 365 / Outlook university mailboxes.
+"""
 
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 import smtplib
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 
 from bot.services.privacy import normalize_student_id
 
@@ -21,7 +28,7 @@ def build_aiub_student_email(student_id: str) -> str | None:
 
 
 class EmailSender:
-    """Sends verification OTPs and congratulations welcome emails strictly to @student.aiub.edu."""
+    """Sends transactional verification OTPs and welcome emails strictly to @student.aiub.edu."""
 
     def __init__(
         self,
@@ -42,11 +49,26 @@ class EmailSender:
     def is_configured(self) -> bool:
         return bool(self.host and self.user and self.password and self.from_addr)
 
+    @property
+    def _sender_domain(self) -> str:
+        return self.from_addr.split("@", 1)[1] if "@" in self.from_addr else "localhost"
+
     @staticmethod
     def _assert_aiub_email(to_email: str) -> None:
         cleaned = to_email.strip().lower()
         if not cleaned.endswith("@student.aiub.edu"):
             raise ValueError("Verification emails can only be sent to official @student.aiub.edu addresses.")
+
+    def _build_base_message(self, *, to_email: str, subject: str) -> EmailMessage:
+        self._assert_aiub_email(to_email)
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = f"AIUB Student Verification <{self.from_addr}>"
+        msg["To"] = to_email
+        msg["Reply-To"] = self.from_addr
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain=self._sender_domain)
+        return msg
 
     async def _send(self, msg: EmailMessage) -> None:
         if not self.is_configured:
@@ -68,23 +90,39 @@ class EmailSender:
         await asyncio.to_thread(_deliver)
 
     async def send_verification_otp(self, to_email: str, code: str, discord_username: str) -> None:
-        """Send a 6-digit one-time verification code to the student's @student.aiub.edu inbox."""
-        self._assert_aiub_email(to_email)
-        msg = EmailMessage()
-        msg["Subject"] = "AIUB Student Discord — Your 6-Digit Verification Code"
-        msg["From"] = f"AIUB Student Bot <{self.from_addr}>"
-        msg["To"] = to_email
+        """Send a transactional 6-digit verification code to the student's @student.aiub.edu inbox."""
+        msg = self._build_base_message(
+            to_email=to_email,
+            subject=f"Your Discord verification code: {code}",
+        )
+        safe_user = html.escape(discord_username)
+        safe_code = html.escape(code)
+
         msg.set_content(
-            f"Hello {discord_username},\n\n"
-            "You requested automatic verification to join the AIUB Student Discord server.\n\n"
-            f"Your 6-digit verification code is:  {code}\n\n"
-            "This code expires in 15 minutes. Enter it on the private verification page to unlock "
-            "your Verified AIUB Student role immediately.\n\n"
-            "If you did not request this code, you can safely ignore this email.\n\n"
-            "— AIUB Student Bot (Zoro)\n"
+            f"Hi {discord_username},\n\n"
+            f"Your 6-digit verification code for the AIUB Student Discord server is: {code}\n\n"
+            "Enter this code on the verification page within 15 minutes to complete verification.\n"
+            "If you did not request this code, you can ignore this message.\n\n"
+            "Regards,\n"
+            "AIUB Student Discord Verification\n"
+        )
+        msg.add_alternative(
+            f"""<!DOCTYPE html>
+<html>
+  <body style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;line-height:1.6;max-width:560px;margin:0 auto;padding:20px;">
+    <p>Hi {safe_user},</p>
+    <p>Your 6-digit verification code for the AIUB Student Discord server is:</p>
+    <p style="font-size:24px;font-weight:700;letter-spacing:4px;background:#f3f4f6;padding:12px 18px;border-radius:8px;display:inline-block;margin:8px 0;">
+      {safe_code}
+    </p>
+    <p style="font-size:14px;color:#4b5563;">Enter this code on the verification page within 15 minutes. If you did not request this code, you can ignore this message.</p>
+    <p style="font-size:14px;color:#6b7280;">Regards,<br/>AIUB Student Discord Verification</p>
+  </body>
+</html>""",
+            subtype="html",
         )
         await self._send(msg)
-        logger.info("Sent verification OTP email to an @student.aiub.edu address.")
+        logger.info("Sent transactional verification OTP email to an @student.aiub.edu address.")
 
     async def send_congratulations_email(
         self,
@@ -92,26 +130,34 @@ class EmailSender:
         discord_username: str,
         server_name: str = "AIUB Student Discord Server",
     ) -> None:
-        """Send a congratulatory welcome email to the student's @student.aiub.edu inbox once verified."""
-        self._assert_aiub_email(to_email)
-        msg = EmailMessage()
-        msg["Subject"] = f"Congratulations! Welcome to {server_name}"
-        msg["From"] = f"AIUB Student Bot <{self.from_addr}>"
-        msg["To"] = to_email
+        """Send a clean transactional welcome confirmation email to the student's @student.aiub.edu inbox."""
+        msg = self._build_base_message(
+            to_email=to_email,
+            subject=f"Verification confirmed for {server_name}",
+        )
+        safe_user = html.escape(discord_username)
+        safe_server = html.escape(server_name)
+
         msg.set_content(
-            f"Congratulations {discord_username}!\n\n"
-            f"Your AIUB student account has been successfully verified, and you now have access to {server_name} "
-            "with the Verified AIUB Student role!\n\n"
-            "What you can do with AIUB Student Bot (Zoro) right away:\n"
-            "• /notices — Get the latest official AIUB notices & attached PDFs\n"
-            "• /ask & /tutor — Get step-by-step help across all AIUB faculties\n"
-            "• /email — Draft professional emails to AIUB faculty\n"
-            "• /seat — Privately check your exam seat assignments\n"
-            "• /voice-join — Hang out and talk with Zoro in voice chat\n"
-            "• /help — See all available commands\n\n"
-            "For your privacy, no ID card photos or student ID numbers were retained.\n\n"
-            "Welcome aboard!\n"
-            "— AIUB Student Bot (Zoro)\n"
+            f"Hi {discord_username},\n\n"
+            f"Your AIUB student verification is confirmed and your Discord account now has the Verified AIUB Student role in {server_name}.\n\n"
+            "You can type /help in the server to see available commands for AIUB notices, study tutoring, faculty email drafts, exam seats, and voice chat.\n\n"
+            "For your privacy, no ID card photos or student ID numbers were kept after verification.\n\n"
+            "Regards,\n"
+            "AIUB Student Discord Verification\n"
+        )
+        msg.add_alternative(
+            f"""<!DOCTYPE html>
+<html>
+  <body style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;line-height:1.6;max-width:560px;margin:0 auto;padding:20px;">
+    <p>Hi {safe_user},</p>
+    <p>Your AIUB student verification is confirmed, and your Discord account now has the <strong>Verified AIUB Student</strong> role in <strong>{safe_server}</strong>.</p>
+    <p>Type <code>/help</code> in Discord to view available commands for official AIUB notices, study tutoring, faculty email drafts, exam seat lookup, and voice chat.</p>
+    <p style="font-size:13px;color:#4b5563;">For your privacy, no ID card photos or student ID numbers were retained after verification.</p>
+    <p style="font-size:14px;color:#6b7280;">Regards,<br/>AIUB Student Discord Verification</p>
+  </body>
+</html>""",
+            subtype="html",
         )
         await self._send(msg)
-        logger.info("Sent verification congratulations email to an @student.aiub.edu address.")
+        logger.info("Sent transactional welcome email to an @student.aiub.edu address.")
