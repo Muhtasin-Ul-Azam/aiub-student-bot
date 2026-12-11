@@ -590,3 +590,12 @@ def test_parse_aiub_news_list_html() -> None:
     assert items[0]["published_date"] == "09 December, 2026"
     assert items[0]["url"] == "https://www.aiub.edu/nasa-space-apps-challenge-2026-bangladesh"
     assert items[0]["category"] == "AIUB News & Events"
+
+
+def test_live_bangladesh_and_global_datetime_context() -> None:
+    from bot.services.gemini_service import _current_datetime_context
+
+    ctx = _current_datetime_context()
+    assert "Bangladesh (BST, UTC+6 / Dhaka):" in ctx
+    assert "Global (UTC):" in ctx
+    assert "ISO Week" in ctx

@@ -11,6 +11,7 @@ import base64
 import random
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from google import genai
 from google.genai import types
@@ -63,10 +64,24 @@ _CHAT_VIBES = (
 _TEXT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
 _BANGLA_PREFERRED_MODELS = ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 _BANGLA_RE = re.compile(r"[\u0980-\u09FF]")
+_BD_TZ = timezone(timedelta(hours=6))
 
 
 def _has_bangla(text: str | None) -> bool:
     return bool(text and _BANGLA_RE.search(text))
+
+
+def _current_datetime_context() -> str:
+    """Return authoritative live Bangladesh (BST, UTC+6) and Global (UTC) date, day, week, month, year, and time."""
+    now_utc = datetime.now(timezone.utc)
+    now_bd = now_utc.astimezone(_BD_TZ)
+    iso_year, iso_week, _ = now_bd.isocalendar()
+    return (
+        "\nLIVE REAL-TIME CLOCK (AUTHORITATIVE — ALWAYS USE THIS FOR TODAY'S DATE, DAY, WEEK, MONTH, YEAR & TIME):\n"
+        f"- Bangladesh (BST, UTC+6 / Dhaka): {now_bd.strftime('%A, %B %d, %Y — %I:%M %p')} (Month: {now_bd.strftime('%B')}, Year: {now_bd.year}, ISO Week {iso_week} of {iso_year})\n"
+        f"- Global (UTC): {now_utc.strftime('%A, %B %d, %Y — %H:%M UTC')}\n"
+        "- Whenever a student asks about today's date, day, time, week, month, or year (in Bangladesh or any other timezone), compute/answer accurately from this live clock."
+    )
 
 
 class GeminiService:
@@ -128,8 +143,10 @@ class GeminiService:
         """Answer academic, analytical, programming, or AIUB questions with warm personality."""
         self._assert_safe_inputs(question, topic or "")
 
-        system_instruction = _BASE_PERSONALITY + (
-            "\nFor academic/analytical/programming questions, show clear step-by-step reasoning, key formulas, "
+        system_instruction = (
+            _BASE_PERSONALITY
+            + _current_datetime_context()
+            + "\nFor academic/analytical/programming questions, show clear step-by-step reasoning, key formulas, "
             "and time/space complexity where helpful, formatted cleanly for Discord markdown."
         )
         if not step_by_step:
@@ -176,6 +193,7 @@ class GeminiService:
         vibe = random.choice(_CHAT_VIBES)
         system_instruction = (
             _BASE_PERSONALITY
+            + _current_datetime_context()
             + f"\nYou are chatting with {user_name}. Current spontaneous vibe lean (adapt if their message calls for another mood): {vibe}."
         )
         if bot_nickname:
@@ -234,8 +252,10 @@ class GeminiService:
         if caption:
             self._assert_safe_inputs(caption)
 
-        system_instruction = _BASE_PERSONALITY + (
-            f"\nYou are listening to a voice message from a student named {user_name}. "
+        system_instruction = (
+            _BASE_PERSONALITY
+            + _current_datetime_context()
+            + f"\nYou are listening to a voice message from a student named {user_name}. "
             "Respond directly to what they said (and their tone/emotion!). "
             "Never repeat or store any student ID or password if someone accidentally mentions one."
         )
@@ -290,6 +310,7 @@ class GeminiService:
         vibe = random.choice(_CHAT_VIBES)
         system_instruction = (
             _BASE_PERSONALITY
+            + _current_datetime_context()
             + f"\nYou are LIVE in a Discord voice channel listening to {user_name}. Spontaneous vibe lean: {vibe}."
             + f"\nYour nickname is '{nick}' (students may also call you 'AIUB bot' or 'bot')."
             + "\nCRITICAL WAKE-WORD RULE:\n"
