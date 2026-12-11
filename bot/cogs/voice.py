@@ -42,24 +42,28 @@ def clean_text_for_tts(text: str, max_chars: int = 800) -> str:
     cleaned = _URL_RE.sub("link in chat", cleaned)
     cleaned = re.sub(r"[#>*_~`]+", " ", cleaned)
     cleaned = " ".join(cleaned.split())
-    if not re.search(r"[A-Za-z0-9]", cleaned):
+    if not re.search(r"[A-Za-z0-9\u0980-\u09FF]", cleaned):
         return "Check the chat for my reply!"
     if len(cleaned) > max_chars:
-        cut = cleaned.rfind(".", 0, max_chars)
+        cut = max(cleaned.rfind(".", 0, max_chars), cleaned.rfind("।", 0, max_chars))
         cleaned = cleaned[: cut + 1] if cut > 100 else cleaned[:max_chars] + "..."
     return cleaned
 
 
+_BANGLA_SCRIPT_RE = re.compile(r"[\u0980-\u09FF]")
+
+
 async def synthesize_speech_to_temp_mp3(text: str, voice: str) -> Path:
-    """Synthesize expressive neural speech to a temporary MP3 file."""
+    """Synthesize expressive neural speech to a temporary MP3 file (auto-selects Bangla voice for বাংলা)."""
     spoken = clean_text_for_tts(text)
     if not spoken:
         spoken = "Hey there!"
+    selected_voice = "bn-BD-PradeepNeural" if _BANGLA_SCRIPT_RE.search(spoken) else voice
     fd, tmp_name = tempfile.mkstemp(prefix="aiub_tts_", suffix=".mp3")
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
-        communicator = edge_tts.Communicate(spoken, voice=voice, rate="+8%")
+        communicator = edge_tts.Communicate(spoken, voice=selected_voice, rate="+8%")
         await communicator.save(str(tmp_path))
         return tmp_path
     except Exception:

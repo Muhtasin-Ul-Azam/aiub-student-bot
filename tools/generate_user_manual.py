@@ -373,9 +373,9 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 
 <p>
   <strong>Zoro</strong> is the bot&rsquo;s global nickname across every Discord server and DM inbox.
-  Zoro adapts to your chat automatically — giving snappy 1&ndash;2 line replies to short casual messages,
-  concise summaries to quick questions, and detailed explanations when you need depth — with fresh,
-  differential responses every time and a full emotional range (humorous, feisty, joyful, dramatic, or supportive).
+  Zoro automatically matches your language — replying in <strong>English</strong>, <strong>Banglish</strong>,
+  or <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong> to match how you write — and adapts its length
+  from snappy 1&ndash;2 line replies for casual chat to detailed explanations when you need depth.
 </p>
 
 <ul>
