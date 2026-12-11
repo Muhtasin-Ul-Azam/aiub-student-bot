@@ -430,13 +430,6 @@ class VerificationPortalServer:
             return web.json_response({"error": "Invalid JSON."}, status=400)
 
         student_id = str(body.get("student_id") or "").strip()
-        card_checked = bool(body.get("card_checked"))
-        if not card_checked:
-            return web.json_response(
-                {"error": "Please scan both the front and back of your AIUB ID card first."},
-                status=400,
-            )
-
         aiub_email = build_aiub_student_email(student_id)
         if not aiub_email:
             return web.json_response(

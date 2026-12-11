@@ -69,25 +69,9 @@
       <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
 
       <div id="uploadSection">
-        <h3 style="margin-top:0;">Submit Front &amp; Back of Your AIUB ID Card</h3>
-        <div class="grid">
-          <div class="upload-box">
-            <label for="frontFile"><strong>Front Side Photo</strong></label><br/>
-            <input type="file" id="frontFile" accept="image/*" style="margin-top:8px;" />
-            <img id="frontPreview" alt="Front preview" />
-            <div id="frontChecks" class="check-list">No photo selected.</div>
-          </div>
-          <div class="upload-box">
-            <label for="backFile"><strong>Back Side Photo</strong></label><br/>
-            <input type="file" id="backFile" accept="image/*" style="margin-top:8px;" />
-            <img id="backPreview" alt="Back preview" />
-            <div id="backChecks" class="check-list">No photo selected.</div>
-          </div>
-        </div>
-
-        <div id="autoVerifyBox" class="hidden" style="margin:16px 0; padding:18px; border:2px solid #16a34a; border-radius:12px; background:#0d2118;">
-          <h4 style="margin:0 0 8px; color:#4ade80;">Instant 24/7 Automatic Verification (No Wait!)</h4>
-          <p style="margin:0 0 10px; font-size:0.9rem;">Enter or confirm your AIUB Student ID (`XX-XXXXX-X`). We'll send a 6-digit code to your official <strong>@student.aiub.edu</strong> Outlook inbox to verify you automatically right now.</p>
+        <div id="autoVerifyBox" style="margin:0 0 18px; padding:18px; border:2px solid #16a34a; border-radius:12px; background:#0d2118;">
+          <h3 style="margin:0 0 8px; color:#4ade80;">Instant 24/7 Automatic AIUB Verification</h3>
+          <p style="margin:0 0 12px; font-size:0.9rem;">No waiting for manual approval! Scan your AIUB ID card below (auto-fills your ID) or type your AIUB Student ID (`XX-XXXXX-X`), verify the 6-digit code sent to your official <strong>@student.aiub.edu</strong> Outlook inbox, and get the <strong>Verified AIUB Student</strong> role immediately.</p>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <input type="text" id="autoStudentId" placeholder="XX-XXXXX-X" style="padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:165px;" />
             <span style="color:var(--muted);">@student.aiub.edu</span>
@@ -100,13 +84,21 @@
           <div id="autoMsg" style="margin-top:10px; font-size:0.9rem;"></div>
         </div>
 
-        <details style="margin-top:14px; color:var(--muted); font-size:0.9rem;">
-          <summary style="cursor:pointer;">Can't access your @student.aiub.edu inbox? Fallback: Manual Creator Review</summary>
-          <div style="margin-top:10px;">
-            <div id="submitMsg" style="margin-bottom:10px; font-size:0.9rem;"></div>
-            <button id="submitBtn" class="btn secondary" onclick="encryptAndSubmit()">Encrypt in Browser &amp; Submit for Manual Review</button>
+        <h4 style="margin:0 0 6px;">Optional: Scan Front &amp; Back of Your AIUB ID Card (Auto-Fills Your ID Locally)</h4>
+        <div class="grid">
+          <div class="upload-box">
+            <label for="frontFile"><strong>Front Side Photo</strong></label><br/>
+            <input type="file" id="frontFile" accept="image/*" style="margin-top:8px;" />
+            <img id="frontPreview" alt="Front preview" />
+            <div id="frontChecks" class="check-list">Select front photo to auto-detect your AIUB ID locally (never uploaded).</div>
           </div>
-        </details>
+          <div class="upload-box">
+            <label for="backFile"><strong>Back Side Photo</strong></label><br/>
+            <input type="file" id="backFile" accept="image/*" style="margin-top:8px;" />
+            <img id="backPreview" alt="Back preview" />
+            <div id="backChecks" class="check-list">Select back photo for local card check (never uploaded).</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -251,11 +243,7 @@
 
     function updateAutoVerifyVisibility() {
       const box = document.getElementById("autoVerifyBox");
-      if (state.smtpConfigured && state.frontFile && state.backFile) {
-        box.classList.remove("hidden");
-      } else {
-        box.classList.add("hidden");
-      }
+      if (box) box.classList.remove("hidden");
     }
 
     async function requestAutoCode() {
