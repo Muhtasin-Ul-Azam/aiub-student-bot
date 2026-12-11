@@ -453,3 +453,32 @@ async def test_zero_knowledge_verification_lifecycle_and_expiry(tmp_path: Path) 
         assert await db.is_user_verified_aiub(7001) is True
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_auto_verify_aiub_email_and_otp_lifecycle(tmp_path: Path) -> None:
+    from bot.services.email_sender import EmailSender, build_aiub_student_email
+
+    assert build_aiub_student_email("26-65459-2") == "26-65459-2@student.aiub.edu"
+    assert build_aiub_student_email("invalid") is None
+
+    sender = EmailSender(host="", port=587, user="", password="", from_addr="")
+    assert sender.is_configured is False
+    with pytest.raises(ValueError):
+        EmailSender._assert_aiub_email("someone@gmail.com")
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "otp.db", crypto)
+    await db.connect()
+    try:
+        await db.save_verification_otp(8001, "hash_email", "hash_code", "2026-12-11 12:00 UTC")
+        otp = await db.get_verification_otp(8001)
+        assert otp is not None and otp["attempts"] == 0
+        assert await db.increment_verification_otp_attempts(8001) == 1
+        await db.delete_verification_otp(8001)
+        assert await db.get_verification_otp(8001) is None
+
+        await db.mark_auto_verified(8001, "StudentB", "Auto-verified via @student.aiub.edu")
+        assert await db.is_user_verified_aiub(8001) is True
+    finally:
+        await db.close()

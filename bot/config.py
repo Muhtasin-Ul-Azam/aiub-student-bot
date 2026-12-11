@@ -58,6 +58,11 @@ class Settings:
     discord_client_id: str
     discord_client_secret: str
     verify_guild_id: int | None
+    smtp_host: str
+    smtp_port: int
+    smtp_user: str
+    smtp_pass: str
+    smtp_from: str
     database_path: Path
     log_level: str
 
@@ -113,6 +118,11 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         discord_client_id=os.getenv("DISCORD_CLIENT_ID", "").strip(),
         discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip(),
         verify_guild_id=_parse_optional_int(os.getenv("VERIFY_GUILD_ID")),
+        smtp_host=os.getenv("SMTP_HOST", "").strip(),
+        smtp_port=_parse_int(os.getenv("SMTP_PORT"), default=587, minimum=1),
+        smtp_user=os.getenv("SMTP_USER", "").strip(),
+        smtp_pass=os.getenv("SMTP_PASS", "").strip(),
+        smtp_from=os.getenv("SMTP_FROM", "").strip(),
         database_path=db_path,
         log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
     )

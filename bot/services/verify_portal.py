@@ -26,6 +26,8 @@ from urllib.parse import urlencode
 import aiohttp
 from aiohttp import web
 
+from bot.services.email_sender import build_aiub_student_email
+
 if TYPE_CHECKING:
     from bot.main import AIUBCSEBot
 
@@ -106,6 +108,8 @@ class VerificationPortalServer:
         app.router.add_get("/api/me", self.handle_me)
         app.router.add_post("/api/submit", self.handle_submit)
         app.router.add_post("/api/withdraw", self.handle_withdraw)
+        app.router.add_post("/api/auto-verify/request-code", self.handle_auto_verify_request_code)
+        app.router.add_post("/api/auto-verify/confirm-code", self.handle_auto_verify_confirm_code)
         app.router.add_get("/api/creator/pending", self.handle_creator_pending)
         app.router.add_get("/api/creator/blob/{user_id}/{side}", self.handle_creator_blob)
         app.router.add_post("/api/creator/public-key", self.handle_creator_set_public_key)
@@ -262,6 +266,7 @@ class VerificationPortalServer:
                     "authenticated": False,
                     "public_key_configured": pub_jwk is not None,
                     "public_key_jwk": pub_jwk,
+                    "smtp_configured": self.bot.email_sender.is_configured,
                 }
             )
 
@@ -275,6 +280,7 @@ class VerificationPortalServer:
                 "is_creator": await self._is_creator(uid),
                 "public_key_configured": pub_jwk is not None,
                 "public_key_jwk": pub_jwk,
+                "smtp_configured": self.bot.email_sender.is_configured,
                 "submission": {
                     "status": sub["status"],
                     "note": sub.get("note"),
@@ -367,6 +373,118 @@ class VerificationPortalServer:
         delete_blob_files(old_front, old_back)
         self._oauth_tokens.pop(uid, None)
         return web.json_response({"ok": True, "status": "withdrawn"})
+
+    # ------------------------------------------------------------------
+    # 24/7 Automatic Verification via @student.aiub.edu OTP + Welcome Email
+    # ------------------------------------------------------------------
+
+    async def handle_auto_verify_request_code(self, request: web.Request) -> web.Response:
+        sess = self._read_session(request)
+        if sess is None:
+            return web.json_response({"error": "Sign in with Discord first."}, status=401)
+        if not self.bot.email_sender.is_configured:
+            return web.json_response(
+                {"error": "Automatic @student.aiub.edu email verification is not configured yet. Please submit for creator review below."},
+                status=503,
+            )
+
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON."}, status=400)
+
+        student_id = str(body.get("student_id") or "").strip()
+        card_checked = bool(body.get("card_checked"))
+        if not card_checked:
+            return web.json_response(
+                {"error": "Please scan both the front and back of your AIUB ID card first."},
+                status=400,
+            )
+
+        aiub_email = build_aiub_student_email(student_id)
+        if not aiub_email:
+            return web.json_response(
+                {"error": "Invalid AIUB Student ID format. Expected XX-XXXXX-X (e.g., 26-65459-2)."},
+                status=400,
+            )
+
+        uid = int(sess["uid"])
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        email_hash = self.bot.crypto.hash_student_id(aiub_email)
+        code_hash = hashlib.sha256(f"{uid}:{code}".encode("utf-8")).hexdigest()
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M UTC")
+
+        await self.bot.db.save_verification_otp(uid, email_hash, code_hash, expires_at)
+        try:
+            await self.bot.email_sender.send_verification_otp(aiub_email, code, sess["username"])
+        except Exception:
+            logger.exception("Failed to send @student.aiub.edu OTP email")
+            return web.json_response(
+                {"error": "Could not send verification email right now. Please try again or use creator review."},
+                status=502,
+            )
+
+        # Keep email strictly in memory only for the congratulatory email upon confirmation (never stored in DB)
+        self._pending_congrats_email = getattr(self, "_pending_congrats_email", {})
+        self._pending_congrats_email[uid] = aiub_email
+        return web.json_response({"ok": True, "expires_at": expires_at})
+
+    async def handle_auto_verify_confirm_code(self, request: web.Request) -> web.Response:
+        sess = self._read_session(request)
+        if sess is None:
+            return web.json_response({"error": "Sign in with Discord first."}, status=401)
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON."}, status=400)
+
+        code = str(body.get("code") or "").strip()
+        if not code.isdigit() or len(code) != 6:
+            return web.json_response({"error": "Enter the 6-digit verification code from your @student.aiub.edu inbox."}, status=400)
+
+        uid = int(sess["uid"])
+        otp = await self.bot.db.get_verification_otp(uid)
+        if otp is None:
+            return web.json_response({"error": "No active verification code found. Request a new code."}, status=400)
+
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        if otp["expires_at"] < now_iso:
+            await self.bot.db.delete_verification_otp(uid)
+            return web.json_response({"error": "Verification code expired. Please request a fresh code."}, status=400)
+
+        if int(otp["attempts"]) >= 5:
+            await self.bot.db.delete_verification_otp(uid)
+            return web.json_response({"error": "Too many wrong attempts. Please request a new code."}, status=429)
+
+        expected_hash = hashlib.sha256(f"{uid}:{code}".encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(expected_hash, otp["code_hash"]):
+            attempts = await self.bot.db.increment_verification_otp_attempts(uid)
+            return web.json_response({"error": f"Incorrect code ({attempts}/5 attempts)."}, status=400)
+
+        # OTP verified! Delete OTP, admit student to Discord server, delete any old blobs, send Congrats email!
+        await self.bot.db.delete_verification_otp(uid)
+        admit_note = await self._admit_approved_student(uid, self._oauth_tokens.get(uid))
+        old_front, old_back = await self.bot.db.mark_auto_verified(uid, sess["username"], admit_note)
+        delete_blob_files(old_front, old_back)
+        self._oauth_tokens.pop(uid, None)
+
+        # Send immediate Congratulations Welcome Email to @student.aiub.edu
+        congrats_map = getattr(self, "_pending_congrats_email", {})
+        aiub_email = congrats_map.pop(uid, None)
+        if aiub_email and self.bot.email_sender.is_configured:
+            guild_name = "AIUB Student Discord Server"
+            if self.bot.settings.verify_guild_id:
+                g = self.bot.get_guild(self.bot.settings.verify_guild_id)
+                if g:
+                    guild_name = g.name
+            elif self.bot.guilds:
+                guild_name = self.bot.guilds[0].name
+            try:
+                await self.bot.email_sender.send_congratulations_email(aiub_email, sess["username"], guild_name)
+            except Exception:
+                logger.warning("Verified student successfully, but congratulations email failed to send.")
+
+        return web.json_response({"ok": True, "status": "approved", "note": admit_note})
 
     # ------------------------------------------------------------------
     # Creator-Only Review API

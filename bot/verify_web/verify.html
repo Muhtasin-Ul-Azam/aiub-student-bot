@@ -85,14 +85,29 @@
           </div>
         </div>
 
+        <div id="autoVerifyBox" class="hidden" style="margin:16px 0; padding:16px; border:1px solid #16a34a; border-radius:10px; background:#0d2118;">
+          <h4 style="margin:0 0 8px; color:#4ade80;">Instant 24/7 Automatic Verification (@student.aiub.edu)</h4>
+          <p style="margin:0 0 10px; font-size:0.88rem;">Both sides of your AIUB ID card passed local checks! Verify your official AIUB student email to join automatically right now—even when the creator is offline—and receive your welcome email.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="autoStudentId" placeholder="XX-XXXXX-X" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:160px;" />
+            <span style="color:var(--muted);">@student.aiub.edu</span>
+            <button class="btn" style="background:#16a34a;" onclick="requestAutoCode()">Send 6-Digit Code</button>
+          </div>
+          <div id="otpConfirmWrap" class="hidden" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="otpCodeInput" placeholder="6-digit code" maxlength="6" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:140px;" />
+            <button class="btn" style="background:#16a34a;" onclick="confirmAutoCode()">Confirm &amp; Join Server Now</button>
+          </div>
+          <div id="autoMsg" style="margin-top:8px; font-size:0.88rem;"></div>
+        </div>
+
         <div id="submitMsg" style="margin-bottom:12px; font-size:0.9rem;"></div>
-        <button id="submitBtn" class="btn" onclick="encryptAndSubmit()">Encrypt in Browser &amp; Submit for Review</button>
+        <button id="submitBtn" class="btn" onclick="encryptAndSubmit()">Encrypt in Browser &amp; Submit for Creator Review</button>
       </div>
     </div>
   </div>
 
   <script>
-    let state = { publicKeyJwk: null, frontFile: null, backFile: null };
+    let state = { publicKeyJwk: null, smtpConfigured: false, frontFile: null, backFile: null, frontOk: false, backOk: false, detectedId: "" };
 
     function toBase64(bytes) {
       let binary = "";
@@ -167,22 +182,81 @@
         try {
           const res = await window.Tesseract.recognize(file, "eng");
           const txt = (res.data.text || "").toUpperCase();
-          const hasAiub = txt.includes("AIUB") || txt.includes("AMERICAN INTERNATIONAL");
-          const hasIdPattern = /\b\d{2}\s*-\s*\d{5}\s*-\s*[1-3]\b/.test(txt);
           if (sideName === "front") {
-            if (hasAiub || hasIdPattern) {
-              notes.push("✅ Browser OCR detected AIUB card text/ID format (kept strictly local).");
+            const hasAiub = txt.includes("AIUB") || txt.includes("AMERICAN INTERNATIONAL");
+            const hasFields = txt.includes("BLOOD") || txt.includes("DOB") || txt.includes("VALID UNTIL");
+            const idMatch = txt.match(/\b(\d{2})\s*[-–—]\s*(\d{5})\s*[-–—]\s*([1-3])\b/);
+            if (idMatch) {
+              state.detectedId = `${idMatch[1]}-${idMatch[2]}-${idMatch[3]}`;
+              document.getElementById("autoStudentId").value = state.detectedId;
+            }
+            state.frontOk = Boolean(hasAiub || hasFields || idMatch);
+            if (state.frontOk) {
+              notes.push("✅ Official AIUB front card markers detected (kept strictly local).");
             } else {
-              notes.push("⚠️ Browser OCR did not clearly read AIUB/ID text — if it's blurry, please retake (guidance only).");
+              notes.push("⚠️ Browser OCR did not clearly read AIUB front fields (AIUB / Blood Group / Valid Until / ID) — retake if rotated or blurry.");
             }
           } else {
-            notes.push(txt.trim().length > 15 ? "✅ Back side text looks readable (kept strictly local)." : "⚠️ Back side text looks faint — retake if blurry.");
+            const backMarkers = ["KURATOLI", "KURIL", "DHAKA-1229", "INFO@AIUB.EDU", "NON-TRANSFERABLE", "REGISTRAR", "STUDENTSHIP", "AIUB"];
+            const hits = backMarkers.filter((k) => txt.includes(k)).length;
+            state.backOk = hits >= 2;
+            if (state.backOk) {
+              notes.push("✅ Official AIUB back card markers detected (Kuratoli / Registrar / AIUB).");
+            } else {
+              notes.push("⚠️ Back side text looks faint or rotated — retake clearly if possible.");
+            }
           }
         } catch {
           notes.push("ℹ️ Local OCR guidance skipped.");
         }
       }
       checksEl.innerHTML = notes.join("<br/>");
+      updateAutoVerifyVisibility();
+    }
+
+    function updateAutoVerifyVisibility() {
+      const box = document.getElementById("autoVerifyBox");
+      if (state.smtpConfigured && state.frontFile && state.backFile && (state.frontOk || state.backOk)) {
+        box.classList.remove("hidden");
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    async function requestAutoCode() {
+      const msg = document.getElementById("autoMsg");
+      const sid = document.getElementById("autoStudentId").value.trim();
+      msg.textContent = "Sending 6-digit code to your @student.aiub.edu inbox...";
+      const resp = await fetch("/api/auto-verify/request-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ student_id: sid, card_checked: Boolean(state.frontFile && state.backFile) }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        msg.innerHTML = `<span style='color:#f87171'>${data.error}</span>`;
+        return;
+      }
+      msg.innerHTML = `<span style='color:#4ade80'>Code sent to ${sid}@student.aiub.edu! Check your Outlook/AIUB student mail and enter it below.</span>`;
+      document.getElementById("otpConfirmWrap").classList.remove("hidden");
+    }
+
+    async function confirmAutoCode() {
+      const msg = document.getElementById("autoMsg");
+      const code = document.getElementById("otpCodeInput").value.trim();
+      msg.textContent = "Verifying code and granting server access...";
+      const resp = await fetch("/api/auto-verify/confirm-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        msg.innerHTML = `<span style='color:#f87171'>${data.error}</span>`;
+        return;
+      }
+      msg.innerHTML = "<span style='color:#4ade80'>🎉 Verified! Welcome to the AIUB server—we also sent a congratulations email to your @student.aiub.edu inbox!</span>";
+      await loadMe();
     }
 
     document.getElementById("frontFile").addEventListener("change", (e) => {
@@ -265,6 +339,8 @@
       const resp = await fetch("/api/me");
       const data = await resp.json();
       state.publicKeyJwk = data.public_key_jwk || null;
+      state.smtpConfigured = Boolean(data.smtp_configured);
+      updateAutoVerifyVisibility();
 
       if (!data.authenticated) {
         document.getElementById("authCard").classList.remove("hidden");

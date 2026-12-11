@@ -14,6 +14,7 @@ from bot.services.aiub_knowledge import AIUBKnowledgeService
 from bot.services.aiub_scraper import AIUBNoticeScraper
 from bot.services.crypto import RecordCrypto
 from bot.services.database import Database
+from bot.services.email_sender import EmailSender
 from bot.services.gemini_service import GeminiService
 from bot.services.owner_notifier import OwnerNotifier
 from bot.services.verify_portal import VerificationPortalServer
@@ -54,6 +55,13 @@ class AIUBCSEBot(commands.Bot):
             image_model=settings.gemini_image_model,
         )
         self.owner_notifier = OwnerNotifier(self)
+        self.email_sender = EmailSender(
+            host=settings.smtp_host,
+            port=settings.smtp_port,
+            user=settings.smtp_user,
+            password=settings.smtp_pass,
+            from_addr=settings.smtp_from,
+        )
         self.verify_portal = VerificationPortalServer(self)
         self._avatar_synced = False
 

@@ -211,6 +211,14 @@ class Database:
                 require_verified_role INTEGER NOT NULL DEFAULT 0
             );
 
+            CREATE TABLE IF NOT EXISTS verification_otps (
+                discord_user_id INTEGER PRIMARY KEY,
+                email_hash TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS image_usage (
                 discord_user_id INTEGER NOT NULL,
                 usage_date TEXT NOT NULL,
@@ -949,6 +957,86 @@ class Database:
         )
         row = await cur.fetchone()
         return dict(row) if row else None
+
+    async def save_verification_otp(
+        self,
+        discord_user_id: int,
+        email_hash: str,
+        code_hash: str,
+        expires_at: str,
+    ) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO verification_otps (discord_user_id, email_hash, code_hash, expires_at, attempts)
+            VALUES (?, ?, ?, ?, 0)
+            ON CONFLICT(discord_user_id) DO UPDATE SET
+                email_hash = excluded.email_hash,
+                code_hash = excluded.code_hash,
+                expires_at = excluded.expires_at,
+                attempts = 0
+            """,
+            (discord_user_id, email_hash, code_hash, expires_at),
+        )
+        await self.conn.commit()
+
+    async def get_verification_otp(self, discord_user_id: int) -> dict[str, Any] | None:
+        cur = await self.conn.execute(
+            "SELECT * FROM verification_otps WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+    async def increment_verification_otp_attempts(self, discord_user_id: int) -> int:
+        await self.conn.execute(
+            "UPDATE verification_otps SET attempts = attempts + 1 WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        await self.conn.commit()
+        row = await self.get_verification_otp(discord_user_id)
+        return int(row["attempts"]) if row else 0
+
+    async def delete_verification_otp(self, discord_user_id: int) -> None:
+        await self.conn.execute(
+            "DELETE FROM verification_otps WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        await self.conn.commit()
+
+    async def mark_auto_verified(self, discord_user_id: int, discord_username: str, note: str) -> tuple[str | None, str | None]:
+        """Record automatic verification approval and return any old encrypted blob paths for deletion."""
+        cur = await self.conn.execute(
+            "SELECT front_blob_path, back_blob_path FROM verification_submissions WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        old = await cur.fetchone()
+        old_paths = (old["front_blob_path"], old["back_blob_path"]) if old else (None, None)
+
+        now = _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO verification_submissions (
+                discord_user_id, discord_username, status,
+                front_blob_path, back_blob_path, wrapped_key_b64, front_iv_b64, back_iv_b64,
+                oauth_access_token_enc, note, submitted_at, expires_at, reviewed_at
+            )
+            VALUES (?, ?, 'approved', NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, NULL, ?)
+            ON CONFLICT(discord_user_id) DO UPDATE SET
+                discord_username = excluded.discord_username,
+                status = 'approved',
+                front_blob_path = NULL,
+                back_blob_path = NULL,
+                wrapped_key_b64 = NULL,
+                front_iv_b64 = NULL,
+                back_iv_b64 = NULL,
+                oauth_access_token_enc = NULL,
+                note = excluded.note,
+                reviewed_at = excluded.reviewed_at
+            """,
+            (discord_user_id, discord_username, note, now, now),
+        )
+        await self.conn.commit()
+        return old_paths
 
     # ------------------------------------------------------------------
     # Image Generation Daily Usage Limit (UTC, with rollback on failure)
