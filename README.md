@@ -37,7 +37,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
   2. Enter official AIUB Student ID (`XX-XXXXX-X`) and attach front & back photos of the AIUB Student ID card (checked for clarity/orientation locally in the browser).
   3. Receive a 6-digit OTP strictly at `<XX-XXXXX-X>@student.aiub.edu` (includes built-in Outlook **Junk Email** / **Other** tab guidance).
   4. Instant server admission, `Verified AIUB Student` role assignment, immediate purge of temporary blobs, and a congratulatory email to `@student.aiub.edu`.
-- **Multi-Server Support:** Every server gets its own `?guild_id=<SERVER_ID>` verification link via `/setup-verification`, and already-verified students can sync their role in any new server with `/verify-status`.
+- **Server-Wide `#rules` Security Gate:** On every connected server, AIUB Student Bot automatically connects its interactive verification gate (with **Verify AIUB Student ID** and **I Verified — Unlock Server** buttons) to the server's `#rules` section and locks all other channels and categories behind the `Verified AIUB Student` role for both new and existing unverified members. Already-verified students can unlock any new server instantly via the `#rules` button or `/verify-status`.
 
 ### 2. Multilingual Conversational & Academic Support
 - **Direct Messages & Server Channels:** Students can message the bot directly or invoke it in permitted server channels using its global wake-word nickname (`Zoro`), `@AIUB Student Bot`, or replies.

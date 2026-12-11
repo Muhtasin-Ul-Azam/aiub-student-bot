@@ -327,10 +327,11 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 </p>
 
 <div class="step-box">
-  <span class="step-num">1</span><strong>Open the Verification Portal</strong><br/>
-  Click the verification link posted in your server&rsquo;s welcome/verification channel (or open
-  <code>{portal_url}/verify</code>). If you are verifying for a specific server, use that server&rsquo;s
-  invite/verification link so your role is granted automatically.
+  <span class="step-num">1</span><strong>Open the Verification Portal from <code>#rules</code></strong><br/>
+  All server sections are protected behind the <strong><code>#rules</code> Security Gate</strong> until verified.
+  Click <strong>Verify AIUB Student ID</strong> inside <code>#rules</code> (or open
+  <code>{portal_url}/verify</code>). Already verified on another AIUB server? Click <strong>I Verified &mdash; Unlock Server</strong>
+  in <code>#rules</code> to unlock all sections immediately.
 </div>
 
 <div class="step-box">

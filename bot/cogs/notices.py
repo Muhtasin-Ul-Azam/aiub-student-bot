@@ -169,9 +169,34 @@ class NoticesCog(commands.Cog):
 
         if me.guild_permissions.manage_channels:
             try:
+                verified_role = discord.utils.find(
+                    lambda r: r.name.lower() == "verified aiub student",
+                    guild.roles,
+                )
+                base_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
+                    guild.default_role: discord.PermissionOverwrite(
+                        view_channel=False,
+                        send_messages=False,
+                        read_message_history=False,
+                    ),
+                    me: discord.PermissionOverwrite(
+                        view_channel=True,
+                        send_messages=True,
+                        embed_links=True,
+                        read_message_history=True,
+                    ),
+                }
+                if verified_role is not None:
+                    base_overwrites[verified_role] = discord.PermissionOverwrite(
+                        view_channel=True,
+                        send_messages=True,
+                        read_message_history=True,
+                    )
+
                 if category is None:
                     category = await guild.create_category(
                         BOT_CATEGORY_NAME,
+                        overwrites=base_overwrites,
                         reason="AIUB Student Bot dedicated section setup",
                     )
 
@@ -180,9 +205,17 @@ class NoticesCog(commands.Cog):
                     category.text_channels,
                 )
                 if notices_chan is None:
+                    notices_ow = dict(base_overwrites)
+                    if verified_role is not None:
+                        notices_ow[verified_role] = discord.PermissionOverwrite(
+                            view_channel=True,
+                            send_messages=False,
+                            read_message_history=True,
+                        )
                     notices_chan = await guild.create_text_channel(
                         NOTICES_CHANNEL_NAME,
                         category=category,
+                        overwrites=notices_ow,
                         topic="Automatic official notices from aiub.edu powered by AIUB Student Bot.",
                         reason="AIUB Student Bot dedicated notices channel",
                     )
@@ -195,6 +228,7 @@ class NoticesCog(commands.Cog):
                     chat_chan = await guild.create_text_channel(
                         CHAT_CHANNEL_NAME,
                         category=category,
+                        overwrites=base_overwrites,
                         topic="Chat freely with AIUB Student Bot — ask about AIUB, courses, exams, or just hang out!",
                         reason="AIUB Student Bot dedicated chat channel",
                     )

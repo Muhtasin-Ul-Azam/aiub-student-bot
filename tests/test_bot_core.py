@@ -642,3 +642,28 @@ def test_notice_card_and_pdf_dm_selector_view() -> None:
     assert len(view.children[1].options) == 2
     assert view.children[1].options[0].label == "PDF 1"
     assert view.children[1].options[0].description == "Graduate List for Card Distribution"
+
+
+@pytest.mark.asyncio
+async def test_rules_security_gate_helpers_and_view() -> None:
+    from types import SimpleNamespace
+    from bot.cogs.verification import (
+        RulesVerificationView,
+        _is_rules_channel_name,
+        _is_staff_only_channel,
+    )
+
+    assert _is_rules_channel_name("rules") is True
+    assert _is_rules_channel_name("welcome-and-rules") is True
+    assert _is_rules_channel_name("general") is False
+
+    assert _is_staff_only_channel("moderator-only") is True
+    assert _is_staff_only_channel("admin-only") is True
+    assert _is_staff_only_channel("general") is False
+
+    dummy_bot = SimpleNamespace()
+    view = RulesVerificationView(dummy_bot, verify_url="https://aiub-student-bot-1sbv.onrender.com/verify?guild_id=1")
+    labels = [c.label for c in view.children]
+    assert "I Verified — Unlock Server" in labels
+    assert "Verify AIUB Student ID" in labels
+
