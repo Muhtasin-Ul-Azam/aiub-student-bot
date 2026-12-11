@@ -51,10 +51,9 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 - **10-Minute Live Polling:** Scrapes `https://www.aiub.edu/category/notices`, extracts direct PDF links (`<a>`, `<iframe>`, `<embed>`, `<object>`), and broadcasts new notices to subscribed server sections (`/setup-aiub-section`, `/notices-subscribe`) and opted-in DM inboxes (`/dm-notices`).
 - **AIUB Knowledge Base & Applications Directory:** Crawls 12 core `aiub.edu` pages into SQLite (`/aiub-sync`) and provides a searchable campus applications & forms directory (`/applications`).
 
-### 5. AI Tutoring, Faculty Email Drafts & Event Banners
+### 5. AI Tutoring & Faculty Email Drafts
 - **`/ask` & `/tutor`:** Step-by-step explanations for CSE, EEE, Engineering, BBA, FASS, Math, and general coursework.
 - **`/email`:** Structured academic email drafts (makeup exams, consultations, absence notices, grade reviews, thesis/internship inquiries) using safe `[Your Full Name]` and `[Your AIUB Student ID]` placeholders.
-- **`/banner`:** Generates club/event graphics via `GEMINI_IMAGE_MODEL` with separate per-student daily quotas and automatic quota refund on failure.
 
 ### 6. Private Encrypted Grades, Class Schedules & Exam Seat Plans
 - **`/import-grades`, `/import-schedule`, `/grades`, `/schedule`, `/delete-my-data`:** Students export their own reports from `portal.aiub.edu` (PDF, `.xlsx`, `.csv`, `.json`). Parsed in memory, raw files never saved to disk, Fernet-encrypted at rest only if opted in, always ephemeral, and erasable anytime.
@@ -62,14 +61,13 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 
 ---
 
-## Student Command Reference (20 Core Commands)
+## Student Command Reference (19 Core Commands)
 
 | Command | Category | Description |
 | :--- | :--- | :--- |
 | `/help` | General | Interactive command guide and live User Manual PDF link |
 | `/ask`, `/tutor` | AI Study | Ask questions or get step-by-step tutoring |
 | `/email` | Academic | Generate polite faculty email drafts with privacy placeholders |
-| `/banner` | Creative | Generate event/club banners (daily quota per student) |
 | `/notices`, `/applications` | AIUB Info | Latest official AIUB notices (with PDFs) & campus applications |
 | `/dm-notices` | AIUB Info | Toggle automatic AIUB notice alerts in your DM inbox |
 | `/voice-join`, `/voice-chat`, `/voice-leave` | Voice | Join/leave VC or type-to-speak with Zoro in voice |
@@ -97,7 +95,6 @@ aiub-student-bot/
 │   ├── main.py                          # AIUBStudentBot subclass, cog loader & startup sync
 │   ├── cogs/
 │   │   ├── ai_tutor.py                  # /ask, /tutor
-│   │   ├── banner.py                    # /banner
 │   │   ├── chat.py                      # DM/server chat, Zoro wake-word, /nickname, /report-bug
 │   │   ├── email_helper.py              # /email
 │   │   ├── exam_seats.py                # /seat, /seat-upload, /seat-plans, /seat-approve, /seat-delete

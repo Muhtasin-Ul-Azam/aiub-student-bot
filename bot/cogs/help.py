@@ -39,12 +39,11 @@ class HelpCog(commands.Cog):
         )
 
         embed.add_field(
-            name="AI Chat, Tutoring & Creative",
+            name="AI Chat & Study Tutoring",
             value=(
                 "• `/ask` — Ask any AIUB, academic, or general question\n"
                 "• `/tutor` — Step-by-step tutoring across all AIUB faculties\n"
                 "• `/email` — Draft a professional email to an AIUB faculty member\n"
-                "• `/banner` — Generate club or event banner graphics\n"
                 "• `/chat-reset` — Clear your short-term conversation memory"
             ),
             inline=False,

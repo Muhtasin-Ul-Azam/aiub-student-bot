@@ -401,10 +401,10 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   <li><strong>Leave Voice Channel:</strong> Run <code>/voice-leave</code> when finished (Zoro also auto-disconnects after idle timeout).</li>
 </ul>
 
-<!-- SECTION 4: AI TUTOR, EMAILS & BANNERS -->
+<!-- SECTION 4: AI TUTOR & EMAILS -->
 <div class="section-header page-break">
   {header_logo}
-  <h2>4. AI Study Partner, Faculty Emails &amp; Event Banners</h2>
+  <h2>4. AI Study Partner &amp; Faculty Email Assistant</h2>
 </div>
 
 <h3>AI Study &amp; Problem-Solving (<code>/ask</code> &amp; <code>/tutor</code>)</h3>
@@ -417,11 +417,6 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 <ul>
   <li><code>/email purpose:... details:...</code> — Generates a polite, professional academic email draft (makeup exam, consultation request, absence notice, grade review, thesis/internship inquiry).</li>
   <li>For your privacy, drafts always use <code>[Your Full Name]</code> and <code>[Your AIUB Student ID]</code> placeholders so you never have to share personal details with AI.</li>
-</ul>
-
-<h3>Banner &amp; Poster Generator (<code>/banner</code>)</h3>
-<ul>
-  <li><code>/banner prompt:...</code> — Creates custom club, event, or project banner artwork (subject to per-student daily quota; quota is automatically refunded if generation fails).</li>
 </ul>
 
 <!-- SECTION 5: NOTICES & APPLICATIONS -->
@@ -500,7 +495,6 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     <tr><td><code>/help</code></td><td>General</td><td>Show the interactive AIUB Student Bot command guide.</td></tr>
     <tr><td><code>/ask</code>, <code>/tutor</code></td><td>AI Study</td><td>Ask questions or get step-by-step tutoring for any AIUB subject.</td></tr>
     <tr><td><code>/email</code></td><td>Academic</td><td>Draft a polite faculty email with safe privacy placeholders.</td></tr>
-    <tr><td><code>/banner</code></td><td>Creative</td><td>Generate club/event banner artwork (daily quota per student).</td></tr>
     <tr><td><code>/notices</code>, <code>/applications</code></td><td>AIUB Info</td><td>Check latest official AIUB notices (with PDFs) and campus applications.</td></tr>
     <tr><td><code>/dm-notices</code></td><td>AIUB Info</td><td>Toggle automatic AIUB notice alerts in your Discord DM inbox.</td></tr>
     <tr><td><code>/voice-join</code>, <code>/voice-leave</code></td><td>Voice</td><td>Have Zoro join or leave your current Voice Channel.</td></tr>

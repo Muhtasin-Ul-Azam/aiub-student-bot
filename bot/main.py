@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 COGS = (
     "bot.cogs.help",
     "bot.cogs.ai_tutor",
-    "bot.cogs.banner",
     "bot.cogs.email_helper",
     "bot.cogs.notices",
     "bot.cogs.student_records",
