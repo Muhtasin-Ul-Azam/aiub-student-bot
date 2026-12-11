@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 import aiohttp
+import discord
 from aiohttp import web
 
 from bot.services.email_sender import build_aiub_student_email
@@ -688,8 +689,29 @@ class VerificationPortalServer:
             )
             embed.set_footer(text="AIUB Student Bot • Automatic Verification Notification")
             await owner.send(embed=embed)
+            logger.info("Sent verification DM notification to creator (%s) for student %s.", owner.id, user_id)
+
+            # Also send a friendly verification confirmation DM to the student (if different from creator)
+            if int(user_id) != int(owner.id):
+                try:
+                    student = self.bot.get_user(user_id) or await self.bot.fetch_user(user_id)
+                    if student is not None:
+                        s_embed = discord.Embed(
+                            title="🎉 You're Verified as an AIUB Student!",
+                            description=(
+                                f"Welcome **{username}**! Your AIUB student verification is complete.\n\n"
+                                f"• **Unlocked Server(s):** {servers_text}\n"
+                                "• You now have the **`Verified AIUB Student`** role and full access to all channels!\n"
+                                "• Type `/help` anytime or just chat with me right here in DM."
+                            ),
+                            color=discord.Color.green(),
+                        )
+                        s_embed.set_footer(text="AIUB Student Bot (Zoro) • Automatic 24/7 Verification")
+                        await student.send(embed=s_embed)
+                except Exception:
+                    logger.debug("Could not send welcome DM to student %s (DMs may be closed).", user_id)
         except Exception:
-            logger.warning("Could not send creator verification DM notification for user %s", user_id)
+            logger.exception("Could not send creator verification DM notification for user %s", user_id)
 
     async def _admit_approved_student(
         self,

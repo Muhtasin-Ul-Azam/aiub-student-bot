@@ -523,3 +523,37 @@ def test_routine_png_image_generation() -> None:
     png = render_routine_png(grouped, semester="Spring 2025-26", student_name="Muhtasin")
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert len(png) > 10_000
+
+
+@pytest.mark.asyncio
+async def test_creator_verification_dm_notification_builds_embed() -> None:
+    from types import SimpleNamespace
+    from bot.services.verify_portal import VerificationPortalServer
+
+    sent_embeds = []
+
+    class DummyOwner:
+        id = 749144793061392385
+
+        async def send(self, *, embed=None):
+            sent_embeds.append(embed)
+
+    class DummyNotifier:
+        async def resolve_owner(self):
+            return DummyOwner()
+
+    dummy_bot = SimpleNamespace(
+        settings=SimpleNamespace(id_hash_secret="test-secret"),
+        owner_notifier=DummyNotifier(),
+        get_user=lambda uid: None,
+    )
+    portal = VerificationPortalServer(dummy_bot)
+    await portal._notify_creator_student_verified(
+        user_id=749144793061392385,
+        username="Muhtasin",
+        unlocked_guilds=["AIUB BOT", "Muhtasin's server"],
+        method="Automatic 24/7 @student.aiub.edu Verification",
+    )
+    assert len(sent_embeds) == 1
+    assert "New AIUB Student Verified" in sent_embeds[0].title
+    assert "AIUB BOT" in sent_embeds[0].description
