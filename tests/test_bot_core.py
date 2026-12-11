@@ -390,3 +390,66 @@ def test_voice_receiver_aead_decrypt_and_wav_downsample() -> None:
     wav = pcm48k_stereo_to_wav16k_mono(pcm)
     assert wav[:4] == b"RIFF"
     assert len(wav) > 3000
+
+
+@pytest.mark.asyncio
+async def test_zero_knowledge_verification_lifecycle_and_expiry(tmp_path: Path) -> None:
+    from bot.services.verify_portal import delete_blob_files
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "verify.db", crypto)
+    await db.connect()
+    try:
+        f1 = tmp_path / "u1_front_1.enc"
+        b1 = tmp_path / "u1_back_1.enc"
+        f1.write_bytes(b"encrypted-front-1")
+        b1.write_bytes(b"encrypted-back-1")
+
+        # 1. Submit first encrypted pair
+        old_f, old_b = await db.upsert_verification_submission(
+            discord_user_id=7001,
+            discord_username="StudentA",
+            front_blob_path=str(f1),
+            back_blob_path=str(b1),
+            wrapped_key_b64="wrapped1",
+            front_iv_b64="ivf1",
+            back_iv_b64="ivb1",
+            oauth_access_token="tok1",
+            expires_at="2026-12-18 00:00 UTC",
+        )
+        assert old_f is None and old_b is None
+        assert len(await db.list_pending_verifications()) == 1
+
+        # 2. Replacement upload returns previous pair for immediate deletion
+        f2 = tmp_path / "u1_front_2.enc"
+        b2 = tmp_path / "u1_back_2.enc"
+        f2.write_bytes(b"encrypted-front-2")
+        b2.write_bytes(b"encrypted-back-2")
+        old_f, old_b = await db.upsert_verification_submission(
+            discord_user_id=7001,
+            discord_username="StudentA",
+            front_blob_path=str(f2),
+            back_blob_path=str(b2),
+            wrapped_key_b64="wrapped2",
+            front_iv_b64="ivf2",
+            back_iv_b64="ivb2",
+            oauth_access_token=None,
+            expires_at="2026-12-01 00:00 UTC",
+        )
+        delete_blob_files(old_f, old_b)
+        assert not f1.exists() and not b1.exists()
+
+        # 3. 7-day expiry deletes encrypted blobs and retains only status
+        expired = await db.expire_old_verifications("2026-12-11 00:00 UTC")
+        assert len(expired) == 1
+        delete_blob_files(expired[0][1], expired[0][2])
+        assert not f2.exists() and not b2.exists()
+        sub = await db.get_verification_submission(7001)
+        assert sub is not None and sub["status"] == "expired"
+        assert sub["front_blob_path"] is None and sub["oauth_access_token"] is None
+
+        # 4. Approval retains only Discord ID + approved status
+        await db.finalize_verification_status(7001, "approved", note="Welcome!")
+        assert await db.is_user_verified_aiub(7001) is True
+    finally:
+        await db.close()

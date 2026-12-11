@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Creator Private Review — AIUB Student Verification</title>
+  <style>
+    :root { --bg: #0b1220; --card: #111b2e; --border: #223252; --blue: #0066cc; --text: #eef3fb; --muted: #93a4c3; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 28px 16px; display: flex; justify-content: center; }
+    .wrap { width: 100%; max-width: 920px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; margin-bottom: 18px; }
+    .btn { background: var(--blue); color: #fff; border: none; padding: 9px 15px; border-radius: 8px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+    .btn.ok { background: #16a34a; }
+    .btn.warn { background: #d97706; }
+    .btn.err { background: #dc2626; }
+    .btn.secondary { background: #1f2d47; }
+    .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0; }
+    .imgs img { width: 100%; max-height: 300px; object-fit: contain; background: #070d18; border-radius: 8px; border: 1px solid var(--border); }
+    .hidden { display: none; }
+    input[type=text] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0b1322; color: var(--text); margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 style="margin:0 0 8px;">Creator Private Review (Local Decryption Only)</h1>
+      <p style="color:var(--muted); margin:0;">Your private key stays strictly on your device. Encrypted ID photos are decrypted inside your browser memory and deleted from the server immediately after your decision.</p>
+    </div>
+
+    <div id="authCard" class="card">
+      <a class="btn" href="/auth/login?next=/review">Sign in as Bot Creator with Discord</a>
+    </div>
+
+    <div id="deniedCard" class="card hidden">
+      <p style="color:#f87171;">Access denied. Only the bot creator account can review encrypted verifications.</p>
+    </div>
+
+    <div id="creatorApp" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">1. Creator Encryption Keypair (RSA-2048 OAEP)</h3>
+        <p id="pubKeyStatus" style="color:var(--muted);"></p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <button class="btn" onclick="generateAndPublishKeypair()">Generate New Keypair (Download Private Key &amp; Publish Public Key)</button>
+          <label class="btn secondary">
+            Load Your Local Private Key (.jwk)
+            <input type="file" id="privKeyFile" accept=".jwk,.json" style="display:none;" />
+          </label>
+          <span id="privKeyStatus" style="color:#fbbf24; font-size:0.9rem;">Private key not loaded in browser yet.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 style="margin:0;">2. Pending Verifications</h3>
+          <button class="btn secondary" onclick="loadPending()">Refresh Queue</button>
+        </div>
+        <div id="queueList" style="margin-top:16px;">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let privateCryptoKey = null;
+
+    function fromBase64(b64) {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    }
+
+    async function generateAndPublishKeypair() {
+      if (!confirm("Generate a new RSA-OAEP keypair? Your private key will download directly to your PC (keep it safe!).")) return;
+      const kp = await crypto.subtle.generateKey(
+        { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+        true,
+        ["wrapKey", "unwrapKey"]
+      );
+      const pubJwk = await crypto.subtle.exportKey("jwk", kp.publicKey);
+      const privJwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
+      privateCryptoKey = kp.privateKey;
+
+      // Download private key strictly to creator's device
+      const blob = new Blob([JSON.stringify(privJwk, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "aiub_creator_private_key.jwk";
+      a.click();
+
+      // Upload ONLY the public key JWK to the server
+      const resp = await fetch("/api/creator/public-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ public_key_jwk: pubJwk }),
+      });
+      if (!resp.ok) {
+        alert("Failed to save public key on server.");
+        return;
+      }
+      document.getElementById("privKeyStatus").innerHTML = "<span style='color:#4ade80'>Private key loaded in browser RAM!</span>";
+      document.getElementById("pubKeyStatus").textContent = "✅ Public key is active on the verification server.";
+    }
+
+    document.getElementById("privKeyFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const jwk = JSON.parse(await file.text());
+        privateCryptoKey = await crypto.subtle.importKey(
+          "jwk",
+          jwk,
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["unwrapKey"]
+        );
+        document.getElementById("privKeyStatus").innerHTML = "<span style='color:#4ade80'>Private key loaded in browser RAM!</span>";
+        loadPending();
+      } catch (err) {
+        alert("Invalid private key JWK file: " + err.message);
+      }
+    });
+
+    async function decryptSubmission(item, container) {
+      if (!privateCryptoKey) {
+        container.innerHTML = "<p style='color:#fbbf24;'>Load your local private key (.jwk) above to decrypt these photos.</p>";
+        return;
+      }
+      container.innerHTML = "Decrypting locally in browser...";
+      try {
+        const aesKey = await crypto.subtle.unwrapKey(
+          "raw",
+          fromBase64(item.wrapped_key_b64),
+          privateCryptoKey,
+          { name: "RSA-OAEP" },
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["decrypt"]
+        );
+        const [frontResp, backResp] = await Promise.all([
+          fetch(`/api/creator/blob/${item.discord_user_id}/front`),
+          fetch(`/api/creator/blob/${item.discord_user_id}/back`),
+        ]);
+        const frontPlain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(item.front_iv_b64) }, aesKey, await frontResp.arrayBuffer());
+        const backPlain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(item.back_iv_b64) }, aesKey, await backResp.arrayBuffer());
+
+        const frontUrl = URL.createObjectURL(new Blob([frontPlain]));
+        const backUrl = URL.createObjectURL(new Blob([backPlain]));
+        container.innerHTML = `
+          <div class="imgs">
+            <div><div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px;">Front View</div><img src="${frontUrl}" /></div>
+            <div><div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px;">Back View</div><img src="${backUrl}" /></div>
+          </div>
+        `;
+      } catch (err) {
+        container.innerHTML = `<p style='color:#f87171;'>Decryption failed (wrong private key?): ${err.message}</p>`;
+      }
+    }
+
+    async function decide(uid, action) {
+      const noteEl = document.getElementById(`note-${uid}`);
+      const note = noteEl ? noteEl.value.trim() : "";
+      const resp = await fetch(`/api/creator/decide/${uid}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, note }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) alert(data.error || "Decision failed");
+      await loadPending();
+    }
+
+    async function loadPending() {
+      const list = document.getElementById("queueList");
+      const resp = await fetch("/api/creator/pending");
+      const data = await resp.json();
+      const items = data.pending || [];
+      if (!items.length) {
+        list.innerHTML = "<p style='color:var(--muted);'>No pending AIUB ID verifications right now.</p>";
+        return;
+      }
+      list.innerHTML = "";
+      for (const item of items) {
+        const div = document.createElement("div");
+        div.style.cssText = "border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:14px; background:#0d1627;";
+        div.innerHTML = `
+          <div><strong>${item.discord_username}</strong> (Discord ID: <code>${item.discord_user_id}</code>)</div>
+          <div style="font-size:0.82rem; color:var(--muted);">Submitted: ${item.submitted_at} • Auto-expires: ${item.expires_at}</div>
+          <div id="imgs-${item.discord_user_id}" style="margin:10px 0;"></div>
+          <input type="text" id="note-${item.discord_user_id}" placeholder="Optional private note for student (e.g., Front side is blurry, please retake)" />
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+            <button class="btn ok" onclick="decide('${item.discord_user_id}', 'approve')">Approve &amp; Admit Student</button>
+            <button class="btn warn" onclick="decide('${item.discord_user_id}', 'resubmit')">Request Resubmission</button>
+            <button class="btn err" onclick="decide('${item.discord_user_id}', 'reject')">Reject &amp; Block</button>
+          </div>
+        `;
+        list.appendChild(div);
+        decryptSubmission(item, div.querySelector(`#imgs-${item.discord_user_id}`));
+      }
+    }
+
+    async function init() {
+      const resp = await fetch("/api/me");
+      const data = await resp.json();
+      if (!data.authenticated) return;
+      document.getElementById("authCard").classList.add("hidden");
+      if (!data.is_creator) {
+        document.getElementById("deniedCard").classList.remove("hidden");
+        return;
+      }
+      document.getElementById("creatorApp").classList.remove("hidden");
+      document.getElementById("pubKeyStatus").textContent = data.public_key_configured
+        ? "✅ Public key is active on the verification server."
+        : "⚠️ No public key configured yet — click 'Generate New Keypair' first!";
+      await loadPending();
+    }
+    init();
+  </script>
+</body>
+</html>

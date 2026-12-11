@@ -188,6 +188,29 @@ class Database:
                 updated_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS verification_submissions (
+                discord_user_id INTEGER PRIMARY KEY,
+                discord_username TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('pending', 'approved', 'rejected', 'resubmit_requested', 'withdrawn', 'expired')),
+                front_blob_path TEXT,
+                back_blob_path TEXT,
+                wrapped_key_b64 TEXT,
+                front_iv_b64 TEXT,
+                back_iv_b64 TEXT,
+                oauth_access_token_enc TEXT,
+                note TEXT,
+                submitted_at TEXT NOT NULL,
+                expires_at TEXT,
+                reviewed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS guild_verification_config (
+                guild_id INTEGER PRIMARY KEY,
+                verified_role_id INTEGER,
+                verify_channel_id INTEGER,
+                require_verified_role INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS image_usage (
                 discord_user_id INTEGER NOT NULL,
                 usage_date TEXT NOT NULL,
@@ -741,6 +764,191 @@ class Database:
 
         scored.sort(key=lambda item: item[0], reverse=True)
         return [item[1] for item in scored[:limit]]
+
+    # ------------------------------------------------------------------
+    # Private Zero-Knowledge AIUB ID Card Verification (Encrypted Blobs Only)
+    # ------------------------------------------------------------------
+
+    async def upsert_verification_submission(
+        self,
+        *,
+        discord_user_id: int,
+        discord_username: str,
+        front_blob_path: str,
+        back_blob_path: str,
+        wrapped_key_b64: str,
+        front_iv_b64: str,
+        back_iv_b64: str,
+        oauth_access_token: str | None,
+        expires_at: str,
+    ) -> tuple[str | None, str | None]:
+        """Store a pending encrypted submission; returns any previous blob paths so caller deletes them."""
+        cur = await self.conn.execute(
+            "SELECT front_blob_path, back_blob_path FROM verification_submissions WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        old = await cur.fetchone()
+        old_paths = (old["front_blob_path"], old["back_blob_path"]) if old else (None, None)
+
+        enc_token = self._crypto.encrypt_text(oauth_access_token) if oauth_access_token else None
+        await self.conn.execute(
+            """
+            INSERT INTO verification_submissions (
+                discord_user_id, discord_username, status,
+                front_blob_path, back_blob_path, wrapped_key_b64, front_iv_b64, back_iv_b64,
+                oauth_access_token_enc, note, submitted_at, expires_at, reviewed_at
+            )
+            VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)
+            ON CONFLICT(discord_user_id) DO UPDATE SET
+                discord_username = excluded.discord_username,
+                status = 'pending',
+                front_blob_path = excluded.front_blob_path,
+                back_blob_path = excluded.back_blob_path,
+                wrapped_key_b64 = excluded.wrapped_key_b64,
+                front_iv_b64 = excluded.front_iv_b64,
+                back_iv_b64 = excluded.back_iv_b64,
+                oauth_access_token_enc = COALESCE(excluded.oauth_access_token_enc, verification_submissions.oauth_access_token_enc),
+                note = NULL,
+                submitted_at = excluded.submitted_at,
+                expires_at = excluded.expires_at,
+                reviewed_at = NULL
+            """,
+            (
+                discord_user_id,
+                discord_username,
+                front_blob_path,
+                back_blob_path,
+                wrapped_key_b64,
+                front_iv_b64,
+                back_iv_b64,
+                enc_token,
+                _utc_now_iso(),
+                expires_at,
+            ),
+        )
+        await self.conn.commit()
+        return old_paths
+
+    async def get_verification_submission(self, discord_user_id: int) -> dict[str, Any] | None:
+        cur = await self.conn.execute(
+            "SELECT * FROM verification_submissions WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        if item.get("oauth_access_token_enc"):
+            try:
+                item["oauth_access_token"] = self._crypto.decrypt_text(item["oauth_access_token_enc"])
+            except Exception:
+                item["oauth_access_token"] = None
+        else:
+            item["oauth_access_token"] = None
+        return item
+
+    async def list_pending_verifications(self) -> list[dict[str, Any]]:
+        cur = await self.conn.execute(
+            """
+            SELECT discord_user_id, discord_username, status, wrapped_key_b64, front_iv_b64, back_iv_b64,
+                   submitted_at, expires_at
+            FROM verification_submissions
+            WHERE status = 'pending'
+            ORDER BY submitted_at ASC
+            """
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def finalize_verification_status(
+        self,
+        discord_user_id: int,
+        new_status: str,
+        note: str | None = None,
+    ) -> tuple[str | None, str | None]:
+        """Set final status (approved/rejected/resubmit_requested/withdrawn/expired) and wipe blob refs & OAuth token."""
+        cur = await self.conn.execute(
+            "SELECT front_blob_path, back_blob_path FROM verification_submissions WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        row = await cur.fetchone()
+        blob_paths = (row["front_blob_path"], row["back_blob_path"]) if row else (None, None)
+
+        await self.conn.execute(
+            """
+            UPDATE verification_submissions
+            SET status = ?,
+                front_blob_path = NULL,
+                back_blob_path = NULL,
+                wrapped_key_b64 = NULL,
+                front_iv_b64 = NULL,
+                back_iv_b64 = NULL,
+                oauth_access_token_enc = NULL,
+                note = ?,
+                reviewed_at = ?
+            WHERE discord_user_id = ?
+            """,
+            (new_status, note, _utc_now_iso(), discord_user_id),
+        )
+        await self.conn.commit()
+        return blob_paths
+
+    async def expire_old_verifications(self, now_iso: str) -> list[tuple[int, str | None, str | None]]:
+        """Mark pending submissions past expires_at as expired and return their blob paths for deletion."""
+        cur = await self.conn.execute(
+            """
+            SELECT discord_user_id, front_blob_path, back_blob_path
+            FROM verification_submissions
+            WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ?
+            """,
+            (now_iso,),
+        )
+        rows = await cur.fetchall()
+        expired: list[tuple[int, str | None, str | None]] = []
+        for r in rows:
+            uid = int(r["discord_user_id"])
+            paths = await self.finalize_verification_status(
+                uid,
+                "expired",
+                note="Submission expired after 7 days. You may submit fresh photos anytime.",
+            )
+            expired.append((uid, paths[0], paths[1]))
+        return expired
+
+    async def is_user_verified_aiub(self, discord_user_id: int) -> bool:
+        cur = await self.conn.execute(
+            "SELECT status FROM verification_submissions WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        row = await cur.fetchone()
+        return bool(row and row["status"] == "approved")
+
+    async def set_guild_verification_config(
+        self,
+        guild_id: int,
+        verified_role_id: int | None,
+        verify_channel_id: int | None,
+        require_verified_role: bool = False,
+    ) -> None:
+        await self.conn.execute(
+            """
+            INSERT INTO guild_verification_config (guild_id, verified_role_id, verify_channel_id, require_verified_role)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET
+                verified_role_id = excluded.verified_role_id,
+                verify_channel_id = excluded.verify_channel_id,
+                require_verified_role = excluded.require_verified_role
+            """,
+            (guild_id, verified_role_id, verify_channel_id, 1 if require_verified_role else 0),
+        )
+        await self.conn.commit()
+
+    async def get_guild_verification_config(self, guild_id: int) -> dict[str, Any] | None:
+        cur = await self.conn.execute(
+            "SELECT * FROM guild_verification_config WHERE guild_id = ?",
+            (guild_id,),
+        )
+        row = await cur.fetchone()
+        return dict(row) if row else None
 
     # ------------------------------------------------------------------
     # Image Generation Daily Usage Limit (UTC, with rollback on failure)

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIUB Student Verification — Private E2EE Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+  <style>
+    :root { --bg: #0b1220; --card: #111b2e; --border: #223252; --blue: #0066cc; --text: #eef3fb; --muted: #93a4c3; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 28px 16px; }
+    .wrap { width: 100%; max-width: 760px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; margin-bottom: 18px; }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p { color: var(--muted); line-height: 1.5; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: #192946; color: #93c5fd; }
+    .badge.ok { background: #123322; color: #4ade80; }
+    .badge.warn { background: #3b2a0e; color: #fbbf24; }
+    .badge.err { background: #3a1519; color: #f87171; }
+    .btn { background: var(--blue); color: #fff; border: none; padding: 11px 18px; border-radius: 9px; font-weight: 600; cursor: pointer; font-size: 0.95rem; text-decoration: none; display: inline-block; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.secondary { background: #1f2d47; }
+    .btn.danger { background: #b91c1c; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+    .upload-box { border: 1px dashed var(--border); border-radius: 10px; padding: 14px; background: #0d1627; }
+    .upload-box img { width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; margin-top: 10px; display: none; }
+    .check-list { font-size: 0.85rem; margin-top: 8px; color: var(--muted); }
+    .privacy { font-size: 0.86rem; background: #0d1627; border-left: 3px solid var(--blue); padding: 12px 14px; border-radius: 6px; color: #c7d6f0; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>AIUB Student Verification</h1>
+      <p>Verify your official AIUB Student ID card to join the AIUB Student Discord server and receive the <strong>Verified AIUB Student</strong> role.</p>
+      <div class="privacy">
+        <strong>End-to-End Encrypted &amp; Zero-Knowledge:</strong><br/>
+        • Quality &amp; OCR checks run <strong>only inside your browser</strong> — OCR text and student ID numbers are never uploaded.<br/>
+        • Both photos are encrypted in your browser using the creator's RSA public key before upload.<br/>
+        • Encrypted photos are deleted immediately after approval, rejection, withdrawal, or 7-day expiry. Never sent to Discord messages or Gemini AI.
+      </div>
+    </div>
+
+    <div id="authCard" class="card">
+      <p>Sign in with the Discord account you want verified and admitted to the server.</p>
+      <a class="btn" href="/auth/login?next=/verify">Sign in with Discord</a>
+    </div>
+
+    <div id="appCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div>
+          <strong id="userLabel"></strong>
+          <div id="statusBadgeWrap" style="margin-top:6px;"></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <a id="creatorLink" class="btn secondary hidden" href="/review">Creator Review</a>
+          <button class="btn secondary" onclick="logout()">Sign out</button>
+        </div>
+      </div>
+
+      <div id="statusNote" style="margin-top:12px; color:#cbd5e1;"></div>
+
+      <div id="withdrawWrap" class="hidden" style="margin-top:14px;">
+        <button class="btn danger" onclick="withdrawSubmission()">Withdraw Submission &amp; Delete Encrypted Photos</button>
+      </div>
+
+      <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
+
+      <div id="uploadSection">
+        <h3 style="margin-top:0;">Submit Front &amp; Back of Your AIUB ID Card</h3>
+        <div class="grid">
+          <div class="upload-box">
+            <label><strong>Front Side Photo</strong></label><br/>
+            <input type="file" id="frontFile" accept="image/*" style="margin-top:8px;" />
+            <img id="frontPreview" alt="Front preview" />
+            <div id="frontChecks" class="check-list">No photo selected.</div>
+          </div>
+          <div class="upload-box">
+            <label><strong>Back Side Photo</strong></label><br/>
+            <input type="file" id="backFile" accept="image/*" style="margin-top:8px;" />
+            <img id="backPreview" alt="Back preview" />
+            <div id="backChecks" class="check-list">No photo selected.</div>
+          </div>
+        </div>
+
+        <div id="submitMsg" style="margin-bottom:12px; font-size:0.9rem;"></div>
+        <button id="submitBtn" class="btn" onclick="encryptAndSubmit()">Encrypt in Browser &amp; Submit for Review</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let state = { publicKeyJwk: null, frontFile: null, backFile: null };
+
+    function toBase64(bytes) {
+      let binary = "";
+      const arr = new Uint8Array(bytes);
+      for (let i = 0; i < arr.length; i += 0x8000) {
+        binary += String.fromCharCode(...arr.subarray(i, i + 0x8000));
+      }
+      return btoa(binary);
+    }
+
+    async function computeBlurAndDimensions(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 320 / Math.max(w, h));
+          canvas.width = Math.max(32, Math.floor(w * scale));
+          canvas.height = Math.max(32, Math.floor(h * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          const gray = new Float32Array(canvas.width * canvas.height);
+          for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+            gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          }
+          // Laplacian variance sharpness estimate
+          let sum = 0, sumSq = 0, n = 0;
+          for (let y = 1; y < canvas.height - 1; y++) {
+            for (let x = 1; x < canvas.width - 1; x++) {
+              const idx = y * canvas.width + x;
+              const lap = -4 * gray[idx] + gray[idx - 1] + gray[idx + 1] + gray[idx - canvas.width] + gray[idx + canvas.width];
+              sum += lap; sumSq += lap * lap; n++;
+            }
+          }
+          const mean = sum / Math.max(1, n);
+          const variance = (sumSq / Math.max(1, n)) - mean * mean;
+          URL.revokeObjectURL(url);
+          resolve({ width: w, height: h, sharpness: variance });
+        };
+        img.src = url;
+      });
+    }
+
+    async function inspectSide(file, previewEl, checksEl, sideName) {
+      if (!file) return;
+      previewEl.src = URL.createObjectURL(file);
+      previewEl.style.display = "block";
+      checksEl.innerHTML = "Running local browser checks (blur, layout &amp; OCR guidance)...";
+
+      const metrics = await computeBlurAndDimensions(file);
+      const notes = [];
+      if (metrics.width < 450 || metrics.height < 280) {
+        notes.push("⚠️ Low resolution — consider taking a clearer, closer photo.");
+      } else {
+        notes.push(`✅ Resolution looks good (${metrics.width}×${metrics.height}).`);
+      }
+      if (metrics.sharpness < 60) {
+        notes.push("⚠️ Photo looks blurry — you may want to retake it in better lighting.");
+      } else {
+        notes.push("✅ Focus/sharpness looks clear.");
+      }
+      const ratio = Math.max(metrics.width, metrics.height) / Math.max(1, Math.min(metrics.width, metrics.height));
+      if (ratio < 1.15 || ratio > 2.2) {
+        notes.push("⚠️ Unexpected card aspect ratio — make sure the full ID card is framed.");
+      }
+
+      checksEl.innerHTML = notes.join("<br/>") + "<br/><em>Checking local OCR guidance...</em>";
+
+      if (window.Tesseract) {
+        try {
+          const res = await window.Tesseract.recognize(file, "eng");
+          const txt = (res.data.text || "").toUpperCase();
+          const hasAiub = txt.includes("AIUB") || txt.includes("AMERICAN INTERNATIONAL");
+          const hasIdPattern = /\b\d{2}\s*-\s*\d{5}\s*-\s*[1-3]\b/.test(txt);
+          if (sideName === "front") {
+            if (hasAiub || hasIdPattern) {
+              notes.push("✅ Browser OCR detected AIUB card text/ID format (kept strictly local).");
+            } else {
+              notes.push("⚠️ Browser OCR did not clearly read AIUB/ID text — if it's blurry, please retake (guidance only).");
+            }
+          } else {
+            notes.push(txt.trim().length > 15 ? "✅ Back side text looks readable (kept strictly local)." : "⚠️ Back side text looks faint — retake if blurry.");
+          }
+        } catch {
+          notes.push("ℹ️ Local OCR guidance skipped.");
+        }
+      }
+      checksEl.innerHTML = notes.join("<br/>");
+    }
+
+    document.getElementById("frontFile").addEventListener("change", (e) => {
+      state.frontFile = e.target.files[0] || null;
+      inspectSide(state.frontFile, document.getElementById("frontPreview"), document.getElementById("frontChecks"), "front");
+    });
+    document.getElementById("backFile").addEventListener("change", (e) => {
+      state.backFile = e.target.files[0] || null;
+      inspectSide(state.backFile, document.getElementById("backPreview"), document.getElementById("backChecks"), "back");
+    });
+
+    async function encryptAndSubmit() {
+      const msg = document.getElementById("submitMsg");
+      const btn = document.getElementById("submitBtn");
+      if (!state.frontFile || !state.backFile) {
+        msg.innerHTML = "<span style='color:#f87171'>Please select BOTH front and back photos of your AIUB ID card.</span>";
+        return;
+      }
+      if (!state.publicKeyJwk) {
+        msg.innerHTML = "<span style='color:#f87171'>The creator has not configured the encryption public key yet.</span>";
+        return;
+      }
+
+      btn.disabled = true;
+      msg.textContent = "Encrypting both photos locally in your browser (AES-256-GCM + RSA-OAEP)...";
+      try {
+        const rsaPub = await crypto.subtle.importKey(
+          "jwk",
+          state.publicKeyJwk,
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["wrapKey"]
+        );
+        const aesKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+        const wrappedKey = await crypto.subtle.wrapKey("raw", aesKey, rsaPub, { name: "RSA-OAEP" });
+
+        const frontIv = crypto.getRandomValues(new Uint8Array(12));
+        const backIv = crypto.getRandomValues(new Uint8Array(12));
+        const frontPlain = await state.frontFile.arrayBuffer();
+        const backPlain = await state.backFile.arrayBuffer();
+
+        const frontEnc = await crypto.subtle.encrypt({ name: "AES-GCM", iv: frontIv }, aesKey, frontPlain);
+        const backEnc = await crypto.subtle.encrypt({ name: "AES-GCM", iv: backIv }, aesKey, backPlain);
+
+        msg.textContent = "Uploading encrypted ciphertext blobs...";
+        const resp = await fetch("/api/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            front_b64: toBase64(frontEnc),
+            back_b64: toBase64(backEnc),
+            wrapped_key_b64: toBase64(wrappedKey),
+            front_iv_b64: toBase64(frontIv),
+            back_iv_b64: toBase64(backIv),
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Upload failed");
+
+        msg.innerHTML = "<span style='color:#4ade80'>Encrypted photos submitted! Pending creator review.</span>";
+        await loadMe();
+      } catch (err) {
+        msg.innerHTML = `<span style='color:#f87171'>Error: ${err.message}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function withdrawSubmission() {
+      const resp = await fetch("/api/withdraw", { method: "POST" });
+      if (resp.ok) await loadMe();
+    }
+
+    async function logout() {
+      await fetch("/auth/logout", { method: "POST" });
+      location.reload();
+    }
+
+    async function loadMe() {
+      const resp = await fetch("/api/me");
+      const data = await resp.json();
+      state.publicKeyJwk = data.public_key_jwk || null;
+
+      if (!data.authenticated) {
+        document.getElementById("authCard").classList.remove("hidden");
+        document.getElementById("appCard").classList.add("hidden");
+        return;
+      }
+      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("appCard").classList.remove("hidden");
+      document.getElementById("userLabel").textContent = `Signed in as ${data.username} (${data.discord_user_id})`;
+      if (data.is_creator) document.getElementById("creatorLink").classList.remove("hidden");
+
+      const badgeWrap = document.getElementById("statusBadgeWrap");
+      const noteEl = document.getElementById("statusNote");
+      const withdrawWrap = document.getElementById("withdrawWrap");
+      const uploadSection = document.getElementById("uploadSection");
+
+      if (!data.submission) {
+        badgeWrap.innerHTML = `<span class="badge">Not Submitted</span>`;
+        noteEl.textContent = "Upload front and back photos of your AIUB ID card below to apply.";
+        withdrawWrap.classList.add("hidden");
+        uploadSection.classList.remove("hidden");
+      } else {
+        const s = data.submission.status;
+        const cls = s === "approved" ? "ok" : (s === "rejected" ? "err" : "warn");
+        badgeWrap.innerHTML = `<span class="badge ${cls}">Status: ${s.toUpperCase()}</span>`;
+        noteEl.textContent = data.submission.note || (s === "pending" ? `Pending creator review (auto-expires ${data.submission.expires_at}). Uploading new photos replaces the previous pair.` : "");
+        withdrawWrap.classList.toggle("hidden", s !== "pending");
+        uploadSection.classList.toggle("hidden", s === "approved");
+      }
+    }
+    loadMe();
+  </script>
+</body>
+</html>

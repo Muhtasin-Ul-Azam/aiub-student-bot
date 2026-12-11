@@ -1,0 +1,520 @@
+"""Private zero-knowledge AIUB ID card verification web portal (aiohttp).
+
+Security guarantees:
+- Front and back ID card photos are encrypted in the student's browser using the
+  creator's RSA-OAEP public key + random AES-256-GCM key BEFORE upload.
+- The server NEVER receives plaintext ID photos, student ID numbers, or OCR text.
+- Encrypted blobs are stored only while pending review, deleted immediately upon
+  Approve / Reject / Resubmit / Withdraw / replacement upload / 7-day expiry.
+- Only the verified Discord account ID and verification status are retained.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import secrets
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
+
+import aiohttp
+from aiohttp import web
+
+if TYPE_CHECKING:
+    from bot.main import AIUBCSEBot
+
+logger = logging.getLogger(__name__)
+
+_DISCORD_API = "https://discord.com/api/v10"
+_MAX_ENCRYPTED_BLOB_BYTES = 12 * 1024 * 1024  # 12 MB per side
+_SESSION_COOKIE = "aiub_verify_session"
+_STATE_COOKIE = "aiub_oauth_state"
+
+
+def delete_blob_files(*paths: str | None) -> None:
+    """Safely delete encrypted temporary ID photo blobs from disk."""
+    for raw in paths:
+        if not raw:
+            continue
+        try:
+            Path(raw).unlink(missing_ok=True)
+        except Exception:
+            logger.warning("Could not delete blob file (will retry on cleanup).")
+
+
+class VerificationPortalServer:
+    """Embedded aiohttp web server for private E2EE AIUB ID card verification."""
+
+    def __init__(self, bot: AIUBCSEBot) -> None:
+        self.bot = bot
+        self._static_dir = Path(__file__).resolve().parent.parent / "verify_web"
+        self._runner: web.AppRunner | None = None
+        self._site: web.TCPSite | None = None
+        self._signing_secret = bot.settings.id_hash_secret.encode("utf-8")
+        # Short-lived in-memory OAuth access token cache keyed by discord_user_id (never logged)
+        self._oauth_tokens: dict[int, str] = {}
+
+    def _sign_session(self, payload: dict[str, Any]) -> str:
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        b64 = base64.urlsafe_b64encode(raw).decode("ascii")
+        sig = hmac.new(self._signing_secret, b64.encode("ascii"), hashlib.sha256).hexdigest()
+        return f"{b64}.{sig}"
+
+    def _read_session(self, request: web.Request) -> dict[str, Any] | None:
+        cookie = request.cookies.get(_SESSION_COOKIE)
+        if not cookie or "." not in cookie:
+            return None
+        b64, sig = cookie.rsplit(".", 1)
+        expected = hmac.new(self._signing_secret, b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        try:
+            data = json.loads(base64.urlsafe_b64decode(b64.encode("ascii")).decode("utf-8"))
+            if data.get("exp", 0) < time.time():
+                return None
+            return data
+        except Exception:
+            return None
+
+    async def _is_creator(self, user_id: int) -> bool:
+        owner = await self.bot.owner_notifier.resolve_owner()
+        return owner is not None and int(owner.id) == int(user_id)
+
+    def _load_public_key_jwk(self) -> dict[str, Any] | None:
+        path = self.bot.settings.creator_public_key_path
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
+    def create_app(self) -> web.Application:
+        app = web.Application(client_max_size=30 * 1024 * 1024)
+        app.router.add_get("/", self.handle_verify_page)
+        app.router.add_get("/verify", self.handle_verify_page)
+        app.router.add_get("/review", self.handle_review_page)
+        app.router.add_get("/auth/login", self.handle_oauth_login)
+        app.router.add_get("/auth/callback", self.handle_oauth_callback)
+        app.router.add_post("/auth/logout", self.handle_logout)
+        app.router.add_get("/api/me", self.handle_me)
+        app.router.add_post("/api/submit", self.handle_submit)
+        app.router.add_post("/api/withdraw", self.handle_withdraw)
+        app.router.add_get("/api/creator/pending", self.handle_creator_pending)
+        app.router.add_get("/api/creator/blob/{user_id}/{side}", self.handle_creator_blob)
+        app.router.add_post("/api/creator/public-key", self.handle_creator_set_public_key)
+        app.router.add_post("/api/creator/decide/{user_id}", self.handle_creator_decide)
+        return app
+
+    async def start(self) -> None:
+        self.bot.settings.verify_blob_dir.mkdir(parents=True, exist_ok=True)
+        app = self.create_app()
+        self._runner = web.AppRunner(app, access_log=None)
+        await self._runner.setup()
+        self._site = web.TCPSite(
+            self._runner,
+            host=self.bot.settings.verify_portal_host,
+            port=self.bot.settings.verify_portal_port,
+        )
+        await self._site.start()
+        logger.info(
+            "Private AIUB Verification Portal listening on http://%s:%s (public URL: %s)",
+            self.bot.settings.verify_portal_host,
+            self.bot.settings.verify_portal_port,
+            self.bot.settings.verify_portal_base_url,
+        )
+
+    async def stop(self) -> None:
+        if self._runner is not None:
+            await self._runner.cleanup()
+            self._runner = None
+            self._site = None
+
+    # ------------------------------------------------------------------
+    # Static Pages
+    # ------------------------------------------------------------------
+
+    async def handle_verify_page(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(self._static_dir / "verify.html")
+
+    async def handle_review_page(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(self._static_dir / "review.html")
+
+    # ------------------------------------------------------------------
+    # Discord OAuth2 (identify + guilds.join)
+    # ------------------------------------------------------------------
+
+    async def handle_oauth_login(self, request: web.Request) -> web.StreamResponse:
+        client_id = self.bot.settings.discord_client_id or (str(self.bot.user.id) if self.bot.user else "")
+        if not client_id or not self.bot.settings.discord_client_secret:
+            return web.Response(
+                status=503,
+                text="Discord OAuth2 is not configured yet. Set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET in .env.",
+            )
+
+        next_path = request.query.get("next", "/verify")
+        if next_path not in ("/verify", "/review"):
+            next_path = "/verify"
+
+        state = secrets.token_urlsafe(24)
+        redirect_uri = f"{self.bot.settings.verify_portal_base_url}/auth/callback"
+        params = urlencode(
+            {
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": "identify guilds.join",
+                "state": f"{state}:{next_path}",
+            }
+        )
+        resp = web.HTTPFound(f"https://discord.com/oauth2/authorize?{params}")
+        resp.set_cookie(_STATE_COOKIE, state, httponly=True, samesite="Lax", max_age=600)
+        return resp
+
+    async def handle_oauth_callback(self, request: web.Request) -> web.StreamResponse:
+        code = request.query.get("code")
+        raw_state = request.query.get("state", "")
+        expected_state = request.cookies.get(_STATE_COOKIE)
+
+        if not code or ":" not in raw_state:
+            return web.Response(status=400, text="Invalid OAuth2 callback.")
+        state_token, next_path = raw_state.split(":", 1)
+        if not expected_state or not hmac.compare_digest(state_token, expected_state):
+            return web.Response(status=400, text="OAuth2 state mismatch. Please try signing in again.")
+        if next_path not in ("/verify", "/review"):
+            next_path = "/verify"
+
+        client_id = self.bot.settings.discord_client_id or (str(self.bot.user.id) if self.bot.user else "")
+        redirect_uri = f"{self.bot.settings.verify_portal_base_url}/auth/callback"
+
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+            async with session.post(
+                f"{_DISCORD_API}/oauth2/token",
+                data={
+                    "client_id": client_id,
+                    "client_secret": self.bot.settings.discord_client_secret,
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            ) as token_resp:
+                if token_resp.status != 200:
+                    return web.Response(status=401, text="Discord OAuth2 token exchange failed.")
+                token_data = await token_resp.json()
+
+            access_token = token_data.get("access_token")
+            if not access_token:
+                return web.Response(status=401, text="Missing Discord access token.")
+
+            async with session.get(
+                f"{_DISCORD_API}/users/@me",
+                headers={"Authorization": f"Bearer {access_token}"},
+            ) as me_resp:
+                if me_resp.status != 200:
+                    return web.Response(status=401, text="Failed to fetch Discord profile.")
+                me_data = await me_resp.json()
+
+        user_id = int(me_data["id"])
+        username = me_data.get("global_name") or me_data.get("username") or str(user_id)
+        self._oauth_tokens[user_id] = access_token
+
+        session_val = self._sign_session(
+            {
+                "uid": user_id,
+                "username": username,
+                "exp": int(time.time()) + 86400,
+            }
+        )
+        resp = web.HTTPFound(next_path)
+        resp.del_cookie(_STATE_COOKIE)
+        resp.set_cookie(
+            _SESSION_COOKIE,
+            session_val,
+            httponly=True,
+            samesite="Lax",
+            secure=self.bot.settings.verify_portal_base_url.startswith("https://"),
+            max_age=86400,
+        )
+        return resp
+
+    async def handle_logout(self, request: web.Request) -> web.Response:
+        resp = web.json_response({"ok": True})
+        resp.del_cookie(_SESSION_COOKIE)
+        return resp
+
+    # ------------------------------------------------------------------
+    # Student API
+    # ------------------------------------------------------------------
+
+    async def handle_me(self, request: web.Request) -> web.Response:
+        sess = self._read_session(request)
+        pub_jwk = self._load_public_key_jwk()
+        if sess is None:
+            return web.json_response(
+                {
+                    "authenticated": False,
+                    "public_key_configured": pub_jwk is not None,
+                    "public_key_jwk": pub_jwk,
+                }
+            )
+
+        uid = int(sess["uid"])
+        sub = await self.bot.db.get_verification_submission(uid)
+        return web.json_response(
+            {
+                "authenticated": True,
+                "discord_user_id": str(uid),
+                "username": sess["username"],
+                "is_creator": await self._is_creator(uid),
+                "public_key_configured": pub_jwk is not None,
+                "public_key_jwk": pub_jwk,
+                "submission": {
+                    "status": sub["status"],
+                    "note": sub.get("note"),
+                    "submitted_at": sub.get("submitted_at"),
+                    "expires_at": sub.get("expires_at"),
+                    "reviewed_at": sub.get("reviewed_at"),
+                }
+                if sub
+                else None,
+            }
+        )
+
+    async def handle_submit(self, request: web.Request) -> web.Response:
+        sess = self._read_session(request)
+        if sess is None:
+            return web.json_response({"error": "Sign in with Discord first."}, status=401)
+        if self._load_public_key_jwk() is None:
+            return web.json_response(
+                {"error": "Verification encryption key is not configured by the creator yet."},
+                status=503,
+            )
+
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON payload."}, status=400)
+
+        required = ("front_b64", "back_b64", "wrapped_key_b64", "front_iv_b64", "back_iv_b64")
+        if any(not body.get(k) for k in required):
+            return web.json_response({"error": "Both encrypted front and back ID photos are required."}, status=400)
+
+        try:
+            front_bytes = base64.b64decode(body["front_b64"], validate=True)
+            back_bytes = base64.b64decode(body["back_b64"], validate=True)
+        except Exception:
+            return web.json_response({"error": "Malformed encrypted image payload."}, status=400)
+
+        if not front_bytes or not back_bytes:
+            return web.json_response({"error": "Encrypted photo payload cannot be empty."}, status=400)
+        if len(front_bytes) > _MAX_ENCRYPTED_BLOB_BYTES or len(back_bytes) > _MAX_ENCRYPTED_BLOB_BYTES:
+            return web.json_response({"error": "Encrypted photo exceeds maximum allowed size."}, status=413)
+
+        uid = int(sess["uid"])
+        blob_dir = self.bot.settings.verify_blob_dir
+        blob_dir.mkdir(parents=True, exist_ok=True)
+        nonce_tag = secrets.token_hex(8)
+        front_path = blob_dir / f"{uid}_{nonce_tag}_front.enc"
+        back_path = blob_dir / f"{uid}_{nonce_tag}_back.enc"
+
+        front_path.write_bytes(front_bytes)
+        back_path.write_bytes(back_bytes)
+
+        expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d %H:%M UTC")
+        old_front, old_back = await self.bot.db.upsert_verification_submission(
+            discord_user_id=uid,
+            discord_username=sess["username"],
+            front_blob_path=str(front_path),
+            back_blob_path=str(back_path),
+            wrapped_key_b64=str(body["wrapped_key_b64"]),
+            front_iv_b64=str(body["front_iv_b64"]),
+            back_iv_b64=str(body["back_iv_b64"]),
+            oauth_access_token=self._oauth_tokens.get(uid),
+            expires_at=expires_at,
+        )
+        # Immediately delete any replaced previous encrypted pair
+        delete_blob_files(old_front, old_back)
+
+        # Notify creator privately that a new encrypted verification is pending (zero PII/ID data)
+        await self.bot.owner_notifier.notify_problem(
+            source="New AIUB ID Verification Pending",
+            summary=(
+                f"A student (`{sess['username']}`, ID `{uid}`) submitted an end-to-end encrypted AIUB ID verification.\n"
+                f"Review privately at: {self.bot.settings.verify_portal_base_url}/review"
+            ),
+            bypass_cooldown=True,
+        )
+
+        return web.json_response({"ok": True, "status": "pending", "expires_at": expires_at})
+
+    async def handle_withdraw(self, request: web.Request) -> web.Response:
+        sess = self._read_session(request)
+        if sess is None:
+            return web.json_response({"error": "Sign in with Discord first."}, status=401)
+        uid = int(sess["uid"])
+        old_front, old_back = await self.bot.db.finalize_verification_status(
+            uid,
+            "withdrawn",
+            note="You withdrew your submission and both encrypted photos were deleted.",
+        )
+        delete_blob_files(old_front, old_back)
+        self._oauth_tokens.pop(uid, None)
+        return web.json_response({"ok": True, "status": "withdrawn"})
+
+    # ------------------------------------------------------------------
+    # Creator-Only Review API
+    # ------------------------------------------------------------------
+
+    async def _require_creator(self, request: web.Request) -> int | None:
+        sess = self._read_session(request)
+        if sess is None:
+            return None
+        uid = int(sess["uid"])
+        return uid if await self._is_creator(uid) else None
+
+    async def handle_creator_set_public_key(self, request: web.Request) -> web.Response:
+        if await self._require_creator(request) is None:
+            return web.json_response({"error": "Creator access required."}, status=403)
+        try:
+            body = await request.json()
+            jwk = body.get("public_key_jwk")
+            if not isinstance(jwk, dict) or jwk.get("kty") != "RSA" or "n" not in jwk or "e" not in jwk or "d" in jwk:
+                return web.json_response(
+                    {"error": "Provide a valid RSA PUBLIC key JWK only (never upload a private key!)."},
+                    status=400,
+                )
+        except Exception:
+            return web.json_response({"error": "Invalid JSON."}, status=400)
+
+        path = self.bot.settings.creator_public_key_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(jwk, indent=2), encoding="utf-8")
+        return web.json_response({"ok": True})
+
+    async def handle_creator_pending(self, request: web.Request) -> web.Response:
+        if await self._require_creator(request) is None:
+            return web.json_response({"error": "Creator access required."}, status=403)
+        rows = await self.bot.db.list_pending_verifications()
+        for r in rows:
+            r["discord_user_id"] = str(r["discord_user_id"])
+        return web.json_response({"pending": rows})
+
+    async def handle_creator_blob(self, request: web.Request) -> web.StreamResponse:
+        if await self._require_creator(request) is None:
+            return web.json_response({"error": "Creator access required."}, status=403)
+        raw_uid = request.match_info["user_id"]
+        side = request.match_info["side"]
+        if not raw_uid.isdigit() or side not in ("front", "back"):
+            return web.Response(status=400, text="Invalid parameters.")
+
+        sub = await self.bot.db.get_verification_submission(int(raw_uid))
+        if not sub or sub["status"] != "pending":
+            return web.Response(status=404, text="Pending submission not found.")
+
+        blob_path = sub.get("front_blob_path") if side == "front" else sub.get("back_blob_path")
+        if not blob_path or not Path(blob_path).exists():
+            return web.Response(status=404, text="Encrypted blob not found.")
+
+        return web.Response(
+            body=Path(blob_path).read_bytes(),
+            content_type="application/octet-stream",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def handle_creator_decide(self, request: web.Request) -> web.Response:
+        if await self._require_creator(request) is None:
+            return web.json_response({"error": "Creator access required."}, status=403)
+        raw_uid = request.match_info["user_id"]
+        if not raw_uid.isdigit():
+            return web.json_response({"error": "Invalid user_id."}, status=400)
+        target_uid = int(raw_uid)
+
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON."}, status=400)
+
+        action = (body.get("action") or "").strip().lower()
+        note = (body.get("note") or "").strip()[:300] or None
+        if action not in ("approve", "reject", "resubmit"):
+            return web.json_response({"error": "Action must be approve, reject, or resubmit."}, status=400)
+
+        sub = await self.bot.db.get_verification_submission(target_uid)
+        if sub is None:
+            return web.json_response({"error": "Submission not found."}, status=404)
+
+        admit_note = ""
+        if action == "approve":
+            admit_note = await self._admit_approved_student(target_uid, sub.get("oauth_access_token"))
+            new_status = "approved"
+            final_note = note or admit_note or "Approved! Welcome to the AIUB Student server."
+        elif action == "resubmit":
+            new_status = "resubmit_requested"
+            final_note = note or "One or both ID photos were unclear/incomplete. Please retake and resubmit."
+        else:
+            new_status = "rejected"
+            final_note = note or "Verification was not approved. Server access remains blocked."
+
+        # Immediately delete both encrypted photo files & wipe OAuth token from DB
+        old_front, old_back = await self.bot.db.finalize_verification_status(target_uid, new_status, note=final_note)
+        delete_blob_files(old_front, old_back)
+        self._oauth_tokens.pop(target_uid, None)
+
+        return web.json_response({"ok": True, "status": new_status, "note": final_note})
+
+    async def _admit_approved_student(self, user_id: int, oauth_access_token: str | None) -> str:
+        """Add approved Discord user to target guild (via guilds.join) and/or assign Verified AIUB Student role."""
+        target_guilds = []
+        if self.bot.settings.verify_guild_id:
+            g = self.bot.get_guild(self.bot.settings.verify_guild_id)
+            if g:
+                target_guilds.append(g)
+        else:
+            target_guilds = list(self.bot.guilds)
+
+        admitted = 0
+        for guild in target_guilds:
+            cfg = await self.bot.db.get_guild_verification_config(guild.id)
+            role_id = cfg["verified_role_id"] if cfg else None
+            member = guild.get_member(user_id)
+
+            if member is not None:
+                if role_id:
+                    role = guild.get_role(int(role_id))
+                    if role is not None:
+                        try:
+                            await member.add_roles(role, reason="AIUB ID verification approved by creator")
+                            admitted += 1
+                        except Exception:
+                            logger.warning("Could not assign verified role in guild %s", guild.name)
+                continue
+
+            # Not yet in server -> add them directly using their Discord OAuth2 guilds.join token!
+            if oauth_access_token:
+                payload: dict[str, Any] = {"access_token": oauth_access_token}
+                if role_id:
+                    payload["roles"] = [str(role_id)]
+                try:
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                        async with session.put(
+                            f"{_DISCORD_API}/guilds/{guild.id}/members/{user_id}",
+                            json=payload,
+                            headers={"Authorization": f"Bot {self.bot.settings.discord_token}"},
+                        ) as resp:
+                            if resp.status in (201, 204):
+                                admitted += 1
+                            else:
+                                logger.warning("Discord guilds.join returned HTTP %s for guild %s", resp.status, guild.id)
+                except Exception:
+                    logger.warning("Failed to add approved student to guild %s", guild.id)
+
+        if admitted > 0:
+            return f"Approved! Added/verified in {admitted} server(s) with the Verified AIUB Student role."
+        return "Approved! Verification status recorded."

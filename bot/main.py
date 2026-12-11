@@ -16,6 +16,7 @@ from bot.services.crypto import RecordCrypto
 from bot.services.database import Database
 from bot.services.gemini_service import GeminiService
 from bot.services.owner_notifier import OwnerNotifier
+from bot.services.verify_portal import VerificationPortalServer
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ COGS = (
     "bot.cogs.exam_seats",
     "bot.cogs.chat",
     "bot.cogs.voice",
+    "bot.cogs.verification",
 )
 
 
@@ -52,6 +54,7 @@ class AIUBCSEBot(commands.Bot):
             image_model=settings.gemini_image_model,
         )
         self.owner_notifier = OwnerNotifier(self)
+        self.verify_portal = VerificationPortalServer(self)
         self._avatar_synced = False
 
     async def setup_hook(self) -> None:
@@ -61,6 +64,12 @@ class AIUBCSEBot(commands.Bot):
         for ext in COGS:
             await self.load_extension(ext)
             logger.info("Loaded cog: %s", ext)
+
+        if self.settings.verify_portal_enabled:
+            try:
+                await self.verify_portal.start()
+            except Exception:
+                logger.exception("Could not start private verification web portal")
 
         if self.settings.discord_guild_id:
             guild = discord.Object(id=self.settings.discord_guild_id)
@@ -103,6 +112,7 @@ class AIUBCSEBot(commands.Bot):
             pass
 
     async def close(self) -> None:
+        await self.verify_portal.stop()
         await self.db.close()
         await super().close()
 

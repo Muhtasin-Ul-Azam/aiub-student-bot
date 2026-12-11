@@ -51,6 +51,13 @@ class Settings:
     aiub_notices_url: str
     aiub_portal_url: str
     notice_poll_interval_minutes: int
+    verify_portal_enabled: bool
+    verify_portal_host: str
+    verify_portal_port: int
+    verify_portal_base_url: str
+    discord_client_id: str
+    discord_client_secret: str
+    verify_guild_id: int | None
     database_path: Path
     log_level: str
 
@@ -61,6 +68,14 @@ class Settings:
     @property
     def applications_path(self) -> Path:
         return self.project_root / "data" / "aiub_applications.json"
+
+    @property
+    def verify_blob_dir(self) -> Path:
+        return self.project_root / "tmp" / "verify_blobs"
+
+    @property
+    def creator_public_key_path(self) -> Path:
+        return self.project_root / "data" / "creator_public_key.jwk"
 
 
 def load_settings(env_file: str | Path | None = None) -> Settings:
@@ -90,6 +105,14 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         or "https://www.aiub.edu/category/notices",
         aiub_portal_url=os.getenv("AIUB_PORTAL_URL", "https://portal.aiub.edu").strip() or "https://portal.aiub.edu",
         notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=10, minimum=5),
+        verify_portal_enabled=os.getenv("VERIFY_PORTAL_ENABLED", "true").strip().lower() in ("1", "true", "yes"),
+        verify_portal_host=os.getenv("VERIFY_PORTAL_HOST", "127.0.0.1").strip() or "127.0.0.1",
+        verify_portal_port=_parse_int(os.getenv("VERIFY_PORTAL_PORT"), default=8088, minimum=1024),
+        verify_portal_base_url=os.getenv("VERIFY_PORTAL_BASE_URL", "http://127.0.0.1:8088").strip().rstrip("/")
+        or "http://127.0.0.1:8088",
+        discord_client_id=os.getenv("DISCORD_CLIENT_ID", "").strip(),
+        discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip(),
+        verify_guild_id=_parse_optional_int(os.getenv("VERIFY_GUILD_ID")),
         database_path=db_path,
         log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
     )
