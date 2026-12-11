@@ -428,8 +428,10 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 
 <p>
   AIUB Student Bot polls <code>https://www.aiub.edu/category/notices</code> every <strong>10 minutes</strong>,
-  extracts direct PDF attachments whenever a notice includes one, and keeps a local AIUB Knowledge Base synced
-  from official <code>aiub.edu</code> pages.
+  extracts direct PDF attachments whenever a notice includes one, and syncs a <strong>49-page official
+  <code>aiub.edu</code> Knowledge Base</strong> covering all 5 faculties (<strong>FST, FE, FBA, FASS, FHLS</strong>),
+  every undergraduate &amp; graduate curriculum and course catalog, faculty directories, admission eligibility,
+  and scholarships.
 </p>
 
 <ul>
