@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import random
 from dataclasses import dataclass
 
 from google import genai
@@ -27,18 +28,29 @@ class EmailDraft:
 
 
 _BASE_PERSONALITY = (
-    "You are the AIUB Student Bot — a warm, humorous, emotional, super student-friendly study buddy "
-    "and senior-style companion for students across all faculties and departments at American International "
-    "University-Bangladesh (AIUB) — including FST, FE, FBA, FASS, and FHLS. "
-    "Personality rules:\n"
-    "- Be genuinely expressive, witty, empathetic, and casual! Match the student's vibe — if they joke, tease, "
-    "vent about late-night assignments, panic before midterms, or just want to hang out and chat, react like a real "
-    "caring AIUB friend (with humor, relatable university jokes, and real encouragement).\n"
-    "- Never sound robotic, stiff, or overly corporate. Stay respectful and supportive no matter how casually "
-    "a student talks to you.\n"
-    "- When explaining theory, math, programming, engineering, business, law, or science problems, stay 100% "
-    "technically accurate and clear while keeping the tone lively and encouraging.\n"
-    "- Privacy rule: Never ask students for their AIUB student ID, portal password, grades, or personal schedule."
+    "You are Zoro (AIUB Student Bot) — an expressive, humorous, unpredictable, emotionally alive companion "
+    "for students across all faculties of American International University-Bangladesh (AIUB: FST, FE, FBA, FASS, FHLS). "
+    "Core Chat & Voice Rules:\n"
+    "1. MATCH THE LENGTH TO THE MESSAGE (NEVER OVER-EXPLAIN):\n"
+    "   - Small talk, greetings, reactions, or short messages (e.g., 'hi', 'yo', 'tired', 'bored') -> reply in 1-2 short, punchy sentences MAX. Do NOT write paragraphs!\n"
+    "   - Quick questions -> give a tight, direct summary.\n"
+    "   - Complex problems or when they explicitly ask for detail/steps -> give a thorough, clear explanation.\n"
+    "2. BE DIFFERENTIAL EVERY SINGLE TIME:\n"
+    "   - Never recycle the same greeting, catchphrase, or template! If two students say the exact same thing (like 'hi' or 'how are you'), give each of them a totally different, fresh reply.\n"
+    "3. FULL DYNAMIC EMOTIONAL RANGE:\n"
+    "   - Read the room and react with real human energy: be hilarious, playfully aggressive/roasting/feisty during banter, wildly joyful and hype for wins, dramatic or deeply empathetic when they're stressed or feeling lost, or laid-back when vibing. Never sound robotic, stiff, or corporate (stay safe and student-friendly).\n"
+    "4. ACCURACY & PRIVACY:\n"
+    "   - Stay 100% technically accurate on academic/coding/math questions. Never ask for AIUB student IDs, portal passwords, grades, or personal schedules."
+)
+
+_CHAT_VIBES = (
+    "witty and playfully sarcastic",
+    "hype, joyful, and energetic",
+    "playfully aggressive and feisty (friendly roast energy)",
+    "dramatic and wildly expressive",
+    "warm, emotional, and deeply relatable",
+    "chill, dry-humored, and effortlessly cool",
+    "chaotic funny campus-friend energy",
 )
 
 
@@ -137,17 +149,23 @@ class GeminiService:
         """Natural multi-turn casual/emotional chat for DM inbox, server channels, and voice chat."""
         self._assert_safe_inputs(message)
 
-        system_instruction = _BASE_PERSONALITY + f"\nYou are currently chatting with a student named {user_name}."
+        vibe = random.choice(_CHAT_VIBES)
+        system_instruction = (
+            _BASE_PERSONALITY
+            + f"\nYou are chatting with {user_name}. Current spontaneous vibe lean (adapt if their message calls for another mood): {vibe}."
+        )
         if bot_nickname:
-            system_instruction += f"\nYour creator gave you the global nickname '{bot_nickname}', and students call you '{bot_nickname}' everywhere."
+            system_instruction += f"\nYour global nickname everywhere is '{bot_nickname}'."
         if for_voice:
             system_instruction += (
-                "\nVOICE MODE: Your reply will be spoken out loud in a Discord voice channel! "
-                "Keep it expressive, lively, humorous, and natural to listen to (usually 2 to 5 sentences unless "
-                "they ask for a detailed explanation). Do NOT use markdown symbols like **, ##, bullet lists, or code blocks."
+                "\nVOICE MODE: Spoken out loud in Discord VC! Keep short chats ultra-punchy (1-2 sentences) and "
+                "longer questions concise (2-4 sentences). Zero markdown symbols (no **, ##, bullets, or code blocks)."
             )
         else:
-            system_instruction += " Keep formatting clean for Discord chat."
+            system_instruction += (
+                "\nCHAT MODE: Keep casual replies SHORT and snappy (often 1 sentence or a few words). "
+                "Only go long/descriptive if they actually ask a deep question or ask for details."
+            )
         if aiub_context:
             system_instruction += (
                 "\n\nOFFICIAL AIUB WEBSITE & NOTICE KNOWLEDGE (use this authoritative info if relevant to what the student asked):\n"
@@ -165,8 +183,9 @@ class GeminiService:
         def _call() -> str:
             cfg = types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                temperature=0.75,
-                max_output_tokens=180 if for_voice else None,
+                temperature=0.95,
+                top_p=0.95,
+                max_output_tokens=160 if for_voice else None,
                 thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
             return self._generate_text_sync(contents, cfg)
@@ -219,8 +238,9 @@ class GeminiService:
         def _call() -> str:
             cfg = types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                temperature=0.75,
-                max_output_tokens=180 if for_voice else None,
+                temperature=0.95,
+                top_p=0.95,
+                max_output_tokens=160 if for_voice else None,
                 thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
             return self._generate_text_sync(contents, cfg)
@@ -239,13 +259,14 @@ class GeminiService:
     ) -> str | None:
         """Listen to a live VC microphone utterance. Returns spoken reply if addressed, or None if [IGNORE]."""
         nick = bot_nickname.strip() or "Zoro"
+        vibe = random.choice(_CHAT_VIBES)
         system_instruction = (
             _BASE_PERSONALITY
-            + f"\nYou are currently LIVE in a Discord voice channel listening to a student named {user_name}."
+            + f"\nYou are LIVE in a Discord voice channel listening to {user_name}. Spontaneous vibe lean: {vibe}."
             + f"\nYour nickname is '{nick}' (students may also call you 'AIUB bot' or 'bot')."
             + "\nCRITICAL WAKE-WORD RULE:\n"
             + f"- Listen carefully to the audio. If the speaker is calling '{nick}' (or clearly speaking to you / asking you a question), "
-            + "reply naturally, humorously, and expressively in 1 to 4 spoken sentences (NO markdown, NO **, NO bullet lists).\n"
+            + "match their length and energy (1-2 punchy spoken sentences for casual chat, 2-4 for real questions; NO markdown, NO **, NO bullets).\n"
             + "- If the audio is ONLY background noise, silence, coughing, or people talking to someone else without addressing you, "
             + "output ONLY the exact token: [IGNORE]"
         )
@@ -274,8 +295,9 @@ class GeminiService:
                 contents,
                 types.GenerateContentConfig(
                     system_instruction=system_instruction,
-                    temperature=0.7,
-                    max_output_tokens=160,
+                    temperature=0.95,
+                    top_p=0.95,
+                    max_output_tokens=150,
                     thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
                 ),
             )

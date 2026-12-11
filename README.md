@@ -39,8 +39,9 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
   4. Instant server admission, `Verified AIUB Student` role assignment, immediate purge of temporary blobs, and a congratulatory email to `@student.aiub.edu`.
 - **Multi-Server Support:** Every server gets its own `?guild_id=<SERVER_ID>` verification link via `/setup-verification`, and already-verified students can sync their role in any new server with `/verify-status`.
 
-### 2. Humorous, Student-Friendly AI Chat & Global Wake-Word (`Zoro`)
+### 2. Adaptive, Differential AI Chat & Global Wake-Word (`Zoro`)
 - **DM Inbox + Server Channels:** Students can DM the bot directly or talk in any permitted server channel by saying **`Zoro`**, mentioning `@AIUB Student Bot`, or replying to its messages.
+- **Adaptive Length & Dynamic Personality:** Short casual messages get snappy 1–2 line replies while deep questions get full breakdowns — with differential, fresh responses every time and full emotional range (humorous, feisty/playful, joyful, dramatic, or supportive).
 - **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with low-latency tuning and automatic failover across backup Gemini models.
 
 ### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`)
