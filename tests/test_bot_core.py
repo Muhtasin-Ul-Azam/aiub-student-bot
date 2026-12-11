@@ -599,3 +599,17 @@ def test_live_bangladesh_and_global_datetime_context() -> None:
     assert "Bangladesh (BST, UTC+6 / Dhaka):" in ctx
     assert "Global (UTC):" in ctx
     assert "ISO Week" in ctx
+
+
+def test_aiub_courses_catalog_covers_all_five_faculties() -> None:
+    from bot.cogs.courses import find_course_by_slug, load_courses_catalog, slugify_course_name
+
+    catalog = load_courses_catalog()
+    faculties = {dept["faculty"] for dept in catalog.values()}
+    assert {"FST", "FE", "FBA", "FASS", "FHLS"}.issubset(faculties)
+    assert len(catalog) >= 16
+
+    found = find_course_by_slug(catalog, "object-oriented-programming-1")
+    assert found is not None
+    assert "Java" in found[2]["title"]
+    assert slugify_course_name("Discrete Mathematics 101!") == "discrete-mathematics-101"

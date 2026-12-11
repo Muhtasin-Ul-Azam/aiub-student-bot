@@ -408,6 +408,16 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   <h2>4. AI Study Partner &amp; Faculty Email Assistant</h2>
 </div>
 
+<h3>Interactive Course Guided Learning Hubs</h3>
+<p>
+  In servers where your admin has enabled AIUB department sections (such as <code>AIUB &mdash; CSE Courses</code>,
+  <code>AIUB &mdash; EEE Courses</code>, <code>AIUB &mdash; BBA Courses</code>, <code>AIUB &mdash; Law</code>,
+  or <code>AIUB &mdash; Pharmacy</code>), every course channel (e.g., <code>#object-oriented-programming-1</code>,
+  <code>#discrete-mathematics</code>) includes a pinned <strong>Guided Learning Hub</strong> with 4 buttons:
+  <strong>Course Roadmap</strong>, <strong>Guided Lesson</strong>, <strong>Practice Quiz</strong>, and
+  <strong>Ask a Doubt</strong> &mdash; working in English, Banglish, or Bangla!
+</p>
+
 <h3>AI Study &amp; Problem-Solving (<code>/ask</code> &amp; <code>/tutor</code>)</h3>
 <ul>
   <li><code>/ask question:...</code> — Ask theoretical, analytical, programming, engineering, business, or campus-life questions.</li>

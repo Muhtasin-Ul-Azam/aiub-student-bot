@@ -31,6 +31,7 @@ COGS = (
     "bot.cogs.chat",
     "bot.cogs.voice",
     "bot.cogs.verification",
+    "bot.cogs.courses",
 )
 
 

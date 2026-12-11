@@ -23,6 +23,8 @@ These commands require `administrator` permission in Discord's `/` menu **and** 
 | `/notices-subscribe` | Subscribe an existing server channel to automatic `aiub.edu` notice broadcasts |
 | `/chat-channel` | Set or clear an open chat channel where students don't need to `@mention` Zoro |
 | `/setup-verification` | Configure the `Verified AIUB Student` role and verification portal channel |
+| `/setup-courses` | Enable or disable any of the 16 AIUB departments' Guided Learning course sections (auto-locked behind `Verified AIUB Student`) |
+| `/course-add` | Add any custom/elective AIUB course channel with a pinned Guided Learning Hub |
 | `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` | Upload, review, approve, or delete official exam seat plans |
 
 ---

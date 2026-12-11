@@ -52,8 +52,9 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 - **10-Minute Live Polling:** Scrapes **both** `https://www.aiub.edu/category/notices` and `https://www.aiub.edu/category/news-events`, extracts direct PDF links (`<a>`, `<iframe>`, `<embed>`, `<object>`), indexes full articles for Zoro's AI answers, and broadcasts new notices & news to subscribed server sections and opted-in DM inboxes (`/dm-notices`).
 - **Full AIUB Cross-Department Knowledge Base & Applications Directory:** Concurrently crawls **50 official `aiub.edu` pages** across all 5 faculties (**FST, FE, FBA, FASS, FHLS**), every undergraduate & graduate curriculum and course catalog, latest News & Events, faculty directories, admission policies, and scholarships into SQLite with keyword-windowed RAG retrieval, plus `/news` and `/applications`.
 
-### 5. AI Tutoring & Faculty Email Drafts
-- **`/ask` & `/tutor`:** Step-by-step explanations for CSE, EEE, Engineering, BBA, FASS, Math, and general coursework.
+### 5. AI Tutoring, Department Guided Learning Hubs & Faculty Email Drafts
+- **Department & Course Guided Learning Sections:** Server admins can enable any of AIUB's **16 departments across all 5 faculties** (`FST`, `FE`, `FBA`, `FASS`, `FHLS`), creating dedicated course channels (e.g., `#object-oriented-programming-1`, `#discrete-mathematics`, `#data-structures`, `#eee-electrical-circuits-1`, `#bba-financial-accounting`) — each pinned with persistent interactive **Guided Learning Hub** buttons (**📖 Course Roadmap**, **🧠 Guided Lesson**, **📝 Practice Quiz**, **❓ Ask a Doubt**).
+- **`/ask` & `/tutor`:** Step-by-step explanations for CSE, EEE, Engineering, BBA, FASS, FHLS, Math, and general coursework.
 - **`/email`:** Structured academic email drafts (makeup exams, consultations, absence notices, grade reviews, thesis/internship inquiries) using safe `[Your Full Name]` and `[Your AIUB Student ID]` placeholders.
 
 ### 6. Interactive Weekly Routine Builder (PNG Image), Private Records & Exam Seat Plans

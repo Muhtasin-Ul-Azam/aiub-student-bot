@@ -99,6 +99,7 @@ class HelpCog(commands.Cog):
                 "• `/setup-aiub-section` — Create dedicated `#aiub-notices` & `#aiub-student-chat`",
                 "• `/notices-subscribe` & `/chat-channel` — Configure existing channels",
                 "• `/setup-verification` — Configure automatic AIUB student verification",
+                "• `/setup-courses` & `/course-add` — Enable/disable AIUB department & Guided Learning course sections",
                 "• `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` — Manage exam seat plans",
             ]
             if is_creator:
