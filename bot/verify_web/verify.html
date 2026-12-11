@@ -85,23 +85,28 @@
           </div>
         </div>
 
-        <div id="autoVerifyBox" class="hidden" style="margin:16px 0; padding:16px; border:1px solid #16a34a; border-radius:10px; background:#0d2118;">
-          <h4 style="margin:0 0 8px; color:#4ade80;">Instant 24/7 Automatic Verification (@student.aiub.edu)</h4>
-          <p style="margin:0 0 10px; font-size:0.88rem;">Both sides of your AIUB ID card passed local checks! Verify your official AIUB student email to join automatically right now—even when the creator is offline—and receive your welcome email.</p>
+        <div id="autoVerifyBox" class="hidden" style="margin:16px 0; padding:18px; border:2px solid #16a34a; border-radius:12px; background:#0d2118;">
+          <h4 style="margin:0 0 8px; color:#4ade80;">Instant 24/7 Automatic Verification (No Wait!)</h4>
+          <p style="margin:0 0 10px; font-size:0.9rem;">Enter or confirm your AIUB Student ID (`XX-XXXXX-X`). We'll send a 6-digit code to your official <strong>@student.aiub.edu</strong> Outlook inbox to verify you automatically right now.</p>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <input type="text" id="autoStudentId" placeholder="XX-XXXXX-X" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:160px;" />
+            <input type="text" id="autoStudentId" placeholder="XX-XXXXX-X" style="padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:165px;" />
             <span style="color:var(--muted);">@student.aiub.edu</span>
-            <button class="btn" style="background:#16a34a;" onclick="requestAutoCode()">Send 6-Digit Code</button>
+            <button id="sendCodeBtn" class="btn" style="background:#16a34a;" onclick="requestAutoCode()">Send 6-Digit Code</button>
           </div>
-          <div id="otpConfirmWrap" class="hidden" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <input type="text" id="otpCodeInput" placeholder="6-digit code" maxlength="6" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:140px;" />
-            <button class="btn" style="background:#16a34a;" onclick="confirmAutoCode()">Confirm &amp; Join Server Now</button>
+          <div id="otpConfirmWrap" class="hidden" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="otpCodeInput" placeholder="Enter 6-digit code" maxlength="6" style="padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0b1322; color:var(--text); width:165px;" />
+            <button id="confirmCodeBtn" class="btn" style="background:#16a34a;" onclick="confirmAutoCode()">Verify Automatically &amp; Join Server</button>
           </div>
-          <div id="autoMsg" style="margin-top:8px; font-size:0.88rem;"></div>
+          <div id="autoMsg" style="margin-top:10px; font-size:0.9rem;"></div>
         </div>
 
-        <div id="submitMsg" style="margin-bottom:12px; font-size:0.9rem;"></div>
-        <button id="submitBtn" class="btn" onclick="encryptAndSubmit()">Encrypt in Browser &amp; Submit for Creator Review</button>
+        <details style="margin-top:14px; color:var(--muted); font-size:0.9rem;">
+          <summary style="cursor:pointer;">Can't access your @student.aiub.edu inbox? Fallback: Manual Creator Review</summary>
+          <div style="margin-top:10px;">
+            <div id="submitMsg" style="margin-bottom:10px; font-size:0.9rem;"></div>
+            <button id="submitBtn" class="btn secondary" onclick="encryptAndSubmit()">Encrypt in Browser &amp; Submit for Manual Review</button>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -153,11 +158,42 @@
       });
     }
 
+    async function recognizeWithAutoRotate(file) {
+      let res = await window.Tesseract.recognize(file, "eng");
+      let txt = (res.data.text || "").toUpperCase();
+      const looksMatched = txt.includes("AIUB") || txt.includes("KURATOLI") || /\b\d{2}\s*[-–—]\s*\d{5}\s*[-–—]\s*[1-3]\b/.test(txt);
+      if (looksMatched) return txt;
+
+      // Retry rotated 90° and 270° in memory for portrait-oriented phone photos
+      const img = await new Promise((resolve) => {
+        const el = new Image();
+        const u = URL.createObjectURL(file);
+        el.onload = () => { URL.revokeObjectURL(u); resolve(el); };
+        el.src = u;
+      });
+      for (const deg of [90, 270]) {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalHeight;
+        canvas.height = img.naturalWidth;
+        const ctx = canvas.getContext("2d");
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((deg * Math.PI) / 180);
+        ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+        const r2 = await window.Tesseract.recognize(canvas, "eng");
+        const t2 = (r2.data.text || "").toUpperCase();
+        if (t2.includes("AIUB") || t2.includes("KURATOLI") || /\b\d{2}\s*[-–—]\s*\d{5}\s*[-–—]\s*[1-3]\b/.test(t2)) {
+          return t2;
+        }
+      }
+      return txt;
+    }
+
     async function inspectSide(file, previewEl, checksEl, sideName) {
       if (!file) return;
       previewEl.src = URL.createObjectURL(file);
       previewEl.style.display = "block";
-      checksEl.innerHTML = "Running local browser checks (blur, layout &amp; OCR guidance)...";
+      updateAutoVerifyVisibility();
+      checksEl.innerHTML = "Running local browser checks (blur, layout &amp; auto-rotate OCR)...";
 
       const metrics = await computeBlurAndDimensions(file);
       const notes = [];
@@ -176,12 +212,11 @@
         notes.push("⚠️ Unexpected card aspect ratio — make sure the full ID card is framed.");
       }
 
-      checksEl.innerHTML = notes.join("<br/>") + "<br/><em>Checking local OCR guidance...</em>";
+      checksEl.innerHTML = notes.join("<br/>") + "<br/><em>Checking local OCR guidance (auto-handling rotation)...</em>";
 
       if (window.Tesseract) {
         try {
-          const res = await window.Tesseract.recognize(file, "eng");
-          const txt = (res.data.text || "").toUpperCase();
+          const txt = await recognizeWithAutoRotate(file);
           if (sideName === "front") {
             const hasAiub = txt.includes("AIUB") || txt.includes("AMERICAN INTERNATIONAL");
             const hasFields = txt.includes("BLOOD") || txt.includes("DOB") || txt.includes("VALID UNTIL");
@@ -192,9 +227,9 @@
             }
             state.frontOk = Boolean(hasAiub || hasFields || idMatch);
             if (state.frontOk) {
-              notes.push("✅ Official AIUB front card markers detected (kept strictly local).");
+              notes.push("✅ Official AIUB front card detected & ID auto-filled locally!");
             } else {
-              notes.push("⚠️ Browser OCR did not clearly read AIUB front fields (AIUB / Blood Group / Valid Until / ID) — retake if rotated or blurry.");
+              notes.push("ℹ️ Front OCR was faint — you can still type your ID below and verify automatically via @student.aiub.edu.");
             }
           } else {
             const backMarkers = ["KURATOLI", "KURIL", "DHAKA-1229", "INFO@AIUB.EDU", "NON-TRANSFERABLE", "REGISTRAR", "STUDENTSHIP", "AIUB"];
@@ -203,7 +238,7 @@
             if (state.backOk) {
               notes.push("✅ Official AIUB back card markers detected (Kuratoli / Registrar / AIUB).");
             } else {
-              notes.push("⚠️ Back side text looks faint or rotated — retake clearly if possible.");
+              notes.push("ℹ️ Back OCR was faint — you can still verify automatically via @student.aiub.edu below.");
             }
           }
         } catch {
@@ -216,7 +251,7 @@
 
     function updateAutoVerifyVisibility() {
       const box = document.getElementById("autoVerifyBox");
-      if (state.smtpConfigured && state.frontFile && state.backFile && (state.frontOk || state.backOk)) {
+      if (state.smtpConfigured && state.frontFile && state.backFile) {
         box.classList.remove("hidden");
       } else {
         box.classList.add("hidden");
