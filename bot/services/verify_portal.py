@@ -190,14 +190,40 @@ class VerificationPortalServer:
             port=self.bot.settings.verify_portal_port,
         )
         await self._site.start()
+        self._keepalive_task: asyncio.Task[None] | None = None
+        base_url = self.bot.settings.verify_portal_base_url
+        if base_url.startswith("https://"):
+            self._keepalive_task = asyncio.create_task(self._external_keepalive_loop(f"{base_url}/health"))
         logger.info(
             "Private AIUB Verification Portal listening on http://%s:%s (public URL: %s)",
             self.bot.settings.verify_portal_host,
             self.bot.settings.verify_portal_port,
-            self.bot.settings.verify_portal_base_url,
+            base_url,
         )
 
+    async def _external_keepalive_loop(self, health_url: str) -> None:
+        """Ping our own public HTTPS /health URL every 4 minutes so Render Free Tier stays awake 24/7."""
+        timeout = aiohttp.ClientTimeout(total=15)
+        while True:
+            await asyncio.sleep(240)
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    async with session.get(health_url, headers={"User-Agent": "AIUB-KeepAlive/1.0"}) as resp:
+                        logger.debug("Self keep-alive ping %s -> HTTP %s", health_url, resp.status)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.debug("Self keep-alive ping warning: %s", exc)
+
     async def stop(self) -> None:
+        keepalive = getattr(self, "_keepalive_task", None)
+        if keepalive is not None and not keepalive.done():
+            keepalive.cancel()
+            try:
+                await keepalive
+            except asyncio.CancelledError:
+                pass
+            self._keepalive_task = None
         if self._runner is not None:
             await self._runner.cleanup()
             self._runner = None
