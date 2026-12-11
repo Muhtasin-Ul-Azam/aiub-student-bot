@@ -744,9 +744,24 @@ class Database:
         row = await cursor.fetchone()
         return (int(row["cnt"]), row["latest"]) if row else (0, None)
 
-    async def search_knowledge(self, query: str, limit: int = 3) -> list[dict[str, str]]:
+    async def search_knowledge(self, query: str, limit: int = 4) -> list[dict[str, str]]:
         """Score and return top matching official AIUB knowledge pages for RAG context."""
-        tokens = [t.lower() for t in query.replace("?", " ").replace(",", " ").split() if len(t) >= 3]
+        stopwords = {
+            "the", "and", "for", "with", "from", "that", "this", "what", "how", "are", "was",
+            "can", "you", "tell", "about", "does", "have", "into", "your", "our", "all", "any",
+            "zoro", "please", "give", "know", "need", "want", "aiub",
+        }
+        allow_2 = {"fe", "cs", "se", "ba", "ma", "ee"}
+        raw_tokens = [
+            t.strip("?!.,:;()[]\"'").lower()
+            for t in query.replace("/", " ").replace("-", " ").split()
+        ]
+        tokens = [
+            t for t in raw_tokens
+            if t and t not in stopwords and (len(t) >= 3 or t in allow_2)
+        ]
+        if not tokens:
+            tokens = [t for t in raw_tokens if len(t) >= 2]
         if not tokens:
             return []
 
@@ -761,9 +776,9 @@ class Database:
             score = 0
             for tok in tokens:
                 if tok in title_l:
-                    score += 5
+                    score += 6
                 if tok in sec_l:
-                    score += 3
+                    score += 4
                 if tok in content_l:
                     score += 1
             if score > 0:

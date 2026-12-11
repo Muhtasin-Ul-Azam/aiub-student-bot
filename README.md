@@ -50,7 +50,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 
 ### 4. Official AIUB Noticeboard Monitor, Direct PDFs & Knowledge Base
 - **10-Minute Live Polling:** Scrapes `https://www.aiub.edu/category/notices`, extracts direct PDF links (`<a>`, `<iframe>`, `<embed>`, `<object>`), and broadcasts new notices to subscribed server sections (`/setup-aiub-section`, `/notices-subscribe`) and opted-in DM inboxes (`/dm-notices`).
-- **AIUB Knowledge Base & Applications Directory:** Crawls 12 core `aiub.edu` pages into SQLite (`/aiub-sync`) and provides a searchable campus applications & forms directory (`/applications`).
+- **Full AIUB Cross-Department Knowledge Base & Applications Directory:** Concurrently crawls **49 official `aiub.edu` pages** across all 5 faculties (**FST, FE, FBA, FASS, FHLS**), every undergraduate & graduate curriculum and course catalog, faculty directories, admission policies, and scholarships into SQLite with keyword-windowed RAG retrieval, plus a searchable campus applications directory (`/applications`).
 
 ### 5. AI Tutoring & Faculty Email Drafts
 - **`/ask` & `/tutor`:** Step-by-step explanations for CSE, EEE, Engineering, BBA, FASS, Math, and general coursework.
