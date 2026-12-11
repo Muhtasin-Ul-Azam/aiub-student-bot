@@ -294,11 +294,11 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
       </div>
       <div class="cover-card">
         <strong>Chat &amp; Low-Latency Voice (Zoro)</strong>
-        <span>Talk naturally in DMs, servers, or live Voice Channels just by calling &ldquo;Zoro&rdquo;.</span>
+        <span>English, Banglish &amp; Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;) chat + live VC voice, aware of real-time Bangladesh &amp; Global clock.</span>
       </div>
       <div class="cover-card">
-        <strong>Live AIUB Notices &amp; PDFs</strong>
-        <span>Auto-monitors aiub.edu every 10 minutes and delivers notices + direct PDF links to servers &amp; DMs.</span>
+        <strong>Guided Learning &amp; Routine PNG</strong>
+        <span>All-faculty course hubs (81 courses) + Laser Print Edition Academic Class Routine PNG generator.</span>
       </div>
       <div class="cover-card">
         <strong>Zero-Knowledge Privacy First</strong>
@@ -359,10 +359,10 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 </div>
 
 <div class="callout success">
-  <strong>Instant Access:</strong> Once your 6-digit code is confirmed, Zoro immediately admits you to the
-  server, assigns the <code>Verified AIUB Student</code> role, deletes any temporary ID blobs, and emails you
-  a congratulatory confirmation to your <code>@student.aiub.edu</code> inbox! Already verified in another server?
-  Just run <code>/verify-status</code> to sync your role right away.
+  <strong>Instant Access:</strong> Once your 6-digit code is confirmed, Zoro immediately admits you to every shared
+  server, assigns the <code>Verified AIUB Student</code> role (unlocking all sections), introduces you in the server&rsquo;s
+  general chat, sends a welcome DM + congratulatory email to your <code>@student.aiub.edu</code> inbox, and deletes any
+  temporary ID blobs! Already verified in another server? Just run <code>/verify-status</code> to sync your role right away.
 </div>
 
 <!-- SECTION 2: CHATTING WITH ZORO -->
@@ -374,7 +374,8 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 <p>
   <strong>Zoro</strong> is the bot&rsquo;s global nickname across every Discord server and DM inbox.
   Zoro automatically matches your language — replying in <strong>English</strong>, <strong>Banglish</strong>,
-  or <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong> to match how you write — and adapts its length
+  or <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong> to match how you write — knows the live real-time
+  <strong>Bangladesh (UTC+6)</strong> and <strong>Global (UTC)</strong> date, day, week, and time, and adapts its length
   from snappy 1&ndash;2 line replies for casual chat to detailed explanations when you need depth.
 </p>
 
@@ -437,11 +438,12 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 </div>
 
 <p>
-  AIUB Student Bot polls <code>https://www.aiub.edu/category/notices</code> every <strong>10 minutes</strong>,
-  extracts direct PDF attachments whenever a notice includes one, and syncs a <strong>49-page official
+  AIUB Student Bot polls <code>https://www.aiub.edu/category/notices</code> and
+  <code>https://www.aiub.edu/category/news-events</code> every <strong>10 minutes</strong>,
+  extracts direct PDF attachments whenever a notice includes one, and syncs a <strong>50-page official
   <code>aiub.edu</code> Knowledge Base</strong> covering all 5 faculties (<strong>FST, FE, FBA, FASS, FHLS</strong>),
-  every undergraduate &amp; graduate curriculum and course catalog, faculty directories, admission eligibility,
-  and scholarships.
+  every undergraduate &amp; graduate curriculum and course catalog, live News &amp; Events, faculty directories,
+  admission eligibility, and scholarships.
 </p>
 
 <ul>
@@ -462,7 +464,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   Build your full weekly AIUB timetable inside Discord and export it as a high-resolution <strong>PNG image</strong>:
 </p>
 <ul>
-  <li><code>/routine</code> — Opens the interactive Weekly Routine Builder. Click <strong>&#10133; Add Course</strong> to enter each course (day, course name, time, room/section), repeat for all courses in your week, then click <strong>&#9989; OK &mdash; Get Routine Image</strong> to receive your complete AIUB-branded weekly timetable as a downloadable <strong>PNG image</strong>!</li>
+  <li><code>/routine</code> — Opens the interactive Weekly Routine Builder. Click <strong>&#10133; Add Course</strong> to enter each course (day, course name, time, room/section), repeat for all courses in your week, then click <strong>&#9989; OK &mdash; Get Routine Image</strong> to receive your complete <strong>Academic Class Routine (Laser Print Edition)</strong> 2D Matrix + Course &amp; Classroom Directory as a downloadable <strong>PNG image</strong>!</li>
   <li><code>/routine-add</code> &amp; <code>/routine-remove</code> — Quick slash shortcuts to add or remove a single slot (with automatic chronological sorting and time-clash warnings).</li>
   <li><code>/schedule</code> — View your complete day-by-day weekly timetable privately anytime and re-download the PNG image.</li>
 </ul>
