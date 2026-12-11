@@ -243,7 +243,8 @@ class VoiceChatCog(commands.Cog):
                 raw_source = discord.FFmpegPCMAudio(
                     str(tmp_path),
                     executable=self._ffmpeg_path,
-                    options="-vn",
+                    before_options="-probesize 32768 -analyzeduration 0",
+                    options="-vn -loglevel error",
                 )
                 source = discord.PCMVolumeTransformer(raw_source, volume=1.5)
                 if not vc.is_connected():

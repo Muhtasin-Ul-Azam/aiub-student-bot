@@ -115,6 +115,9 @@ class GeminiService:
                 types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.65 if not step_by_step else 0.45,
+                    thinking_config=types.ThinkingConfig(
+                        thinking_level="LOW" if step_by_step else "MINIMAL"
+                    ),
                 ),
             )
 
@@ -164,7 +167,7 @@ class GeminiService:
                 system_instruction=system_instruction,
                 temperature=0.75,
                 max_output_tokens=180 if for_voice else None,
-                thinking_config=types.ThinkingConfig(thinking_level="MINIMAL") if for_voice else None,
+                thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
             return self._generate_text_sync(contents, cfg)
 
@@ -218,7 +221,7 @@ class GeminiService:
                 system_instruction=system_instruction,
                 temperature=0.75,
                 max_output_tokens=180 if for_voice else None,
-                thinking_config=types.ThinkingConfig(thinking_level="MINIMAL") if for_voice else None,
+                thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
             return self._generate_text_sync(contents, cfg)
 

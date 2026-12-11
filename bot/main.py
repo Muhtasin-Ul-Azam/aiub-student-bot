@@ -152,6 +152,7 @@ class AIUBStudentBot(commands.Bot):
 
     async def close(self) -> None:
         await self.verify_portal.stop()
+        await self.scraper.close()
         await self.db.close()
         await super().close()
 

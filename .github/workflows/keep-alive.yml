@@ -1,0 +1,16 @@
+name: Keep Render Free Tier Awake (24/7)
+
+on:
+  schedule:
+    # Ping /health every 10 minutes so Render Free Tier never sleeps after 15m of inactivity
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping AIUB Student Bot /health endpoint
+        run: |
+          curl -fsS --max-time 30 https://aiub-student-bot-1sbv.onrender.com/health
+          echo ""

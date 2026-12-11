@@ -57,14 +57,30 @@ class AIUBNoticeScraper:
     def __init__(self, notices_url: str, timeout_seconds: int = 20) -> None:
         self.notices_url = notices_url
         self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+        self._headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
+        self._session: aiohttp.ClientSession | None = None
+
+    async def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
+            self._session = aiohttp.ClientSession(
+                timeout=self.timeout,
+                headers=self._headers,
+                connector=connector,
+            )
+        return self._session
+
+    async def close(self) -> None:
+        if self._session is not None and not self._session.closed:
+            await self._session.close()
+            self._session = None
 
     async def fetch_notices(self, limit: int = 20) -> list[dict[str, Any]]:
-        """Fetch latest notices from AIUB's public noticeboard."""
-        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
-        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
-            async with session.get(self.notices_url) as resp:
-                resp.raise_for_status()
-                html = await resp.text()
+        """Fetch latest notices from AIUB's public noticeboard using a pooled HTTP session."""
+        session = await self._get_session()
+        async with session.get(self.notices_url) as resp:
+            resp.raise_for_status()
+            html = await resp.text()
 
         return self.parse_notice_list_html(html, base_url=self.notices_url, limit=limit)
 
@@ -176,14 +192,13 @@ class AIUBNoticeScraper:
         if clean_lower.endswith((".pdf", ".xlsx", ".csv")):
             return [(clean_lower.rsplit("/", 1)[-1], notice_url)]
 
-        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
-        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
-            async with session.get(notice_url) as resp:
-                resp.raise_for_status()
-                ctype = (resp.headers.get("content-type") or "").lower()
-                if "application/pdf" in ctype:
-                    return [("notice.pdf", notice_url)]
-                html = await resp.text()
+        session = await self._get_session()
+        async with session.get(notice_url) as resp:
+            resp.raise_for_status()
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if "application/pdf" in ctype:
+                return [("notice.pdf", notice_url)]
+            html = await resp.text()
 
         return self.extract_attachment_links_from_html(html, base_url=notice_url)
 
@@ -216,11 +231,10 @@ class AIUBNoticeScraper:
         return files
 
     async def download_bytes(self, url: str, max_bytes: int = 15 * 1024 * 1024) -> bytes:
-        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
-        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
-            async with session.get(url) as resp:
-                resp.raise_for_status()
-                data = await resp.read()
-                if len(data) > max_bytes:
-                    raise ValueError("Remote attachment exceeds maximum allowed size (15 MB).")
-                return data
+        session = await self._get_session()
+        async with session.get(url) as resp:
+            resp.raise_for_status()
+            data = await resp.read()
+            if len(data) > max_bytes:
+                raise ValueError("Remote attachment exceeds maximum allowed size (15 MB).")
+            return data

@@ -151,15 +151,24 @@ class VerificationPortalServer:
         return web.json_response({"ok": True, "bot": "AIUB Student Bot", "ready": self.bot.is_ready()})
 
     async def handle_verify_page(self, request: web.Request) -> web.StreamResponse:
-        return web.FileResponse(self._static_dir / "verify.html")
+        return web.FileResponse(
+            self._static_dir / "verify.html",
+            headers={"Cache-Control": "public, max-age=300"},
+        )
 
     async def handle_review_page(self, request: web.Request) -> web.StreamResponse:
-        return web.FileResponse(self._static_dir / "review.html")
+        return web.FileResponse(
+            self._static_dir / "review.html",
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def handle_favicon(self, request: web.Request) -> web.StreamResponse:
         logo = self.bot.settings.project_root / "assets" / "aiub_logo.png"
         if logo.exists():
-            return web.FileResponse(logo, headers={"Content-Type": "image/png"})
+            return web.FileResponse(
+                logo,
+                headers={"Content-Type": "image/png", "Cache-Control": "public, max-age=86400"},
+            )
         return web.Response(status=204)
 
     async def handle_user_manual(self, request: web.Request) -> web.StreamResponse:
@@ -170,6 +179,7 @@ class VerificationPortalServer:
                 headers={
                     "Content-Type": "application/pdf",
                     "Content-Disposition": 'inline; filename="AIUB_Student_Bot_User_Manual.pdf"',
+                    "Cache-Control": "public, max-age=600",
                 },
             )
         return web.Response(status=404, text="User Manual PDF not found.")

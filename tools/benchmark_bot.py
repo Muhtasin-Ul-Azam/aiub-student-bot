@@ -274,16 +274,25 @@ def bench_privacy_guardrails() -> list[BenchmarkRow]:
 
 async def bench_aiub_scraper(settings) -> list[BenchmarkRow]:
     scraper = AIUBNoticeScraper(settings.aiub_notices_url)
-    t = time.perf_counter()
-    notices = await scraper.fetch_notices(limit=10)
-    ms = (time.perf_counter() - t) * 1000
+    try:
+        # First call establishes TLS; second call measures pooled keep-alive speed
+        t0 = time.perf_counter()
+        notices = await scraper.fetch_notices(limit=10)
+        cold_ms = (time.perf_counter() - t0) * 1000
+
+        t1 = time.perf_counter()
+        notices2 = await scraper.fetch_notices(limit=10)
+        warm_ms = (time.perf_counter() - t1) * 1000
+    finally:
+        await scraper.close()
+
     return [
         BenchmarkRow(
             "AIUB Scraper",
-            "Live fetch https://www.aiub.edu/category/notices",
-            f"{_fmt_ms(ms)} ({len(notices)} live notices parsed)",
+            "Live fetch aiub.edu (cold / pooled)",
+            f"cold {_fmt_ms(cold_ms)} / pooled {_fmt_ms(warm_ms)} ({len(notices2)} notices)",
             "< 10.0 s",
-            "PASS" if len(notices) > 0 else "FAIL",
+            "PASS" if len(notices) > 0 and len(notices2) > 0 else "FAIL",
         )
     ]
 
