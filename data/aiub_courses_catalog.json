@@ -4,51 +4,606 @@
     "name": "CSE (Computer Science & Engineering)",
     "category_name": "AIUB — CSE Courses",
     "courses": [
-      {"slug": "intro-to-computer-studies", "code": "CSC 1101", "title": "Introduction to Computer Studies", "topics": "Computing fundamentals, hardware, software, number systems, logic basics"},
-      {"slug": "intro-to-programming", "code": "CSC 1102", "title": "Introduction to Programming", "topics": "C++ basics, loops, functions, arrays, pointers, strings, structures, file I/O"},
-      {"slug": "diff-calculus-coordinate-geo", "code": "MAT 1102", "title": "Diff. Calculus & Coordinate Geometry", "topics": "Limits, continuity, differentiation, applications, 2D/3D coordinate geometry"},
-      {"slug": "physics-1", "code": "PHY 1101", "title": "Physics 1 (Mechanics, Waves & Heat)", "topics": "Kinematics, Newton's laws, work-energy, rotational motion, waves, thermodynamics"},
-      {"slug": "physics-1-lab", "code": "PHY 1102", "title": "Physics 1 Lab", "topics": "Mechanics, waves, optics & heat laboratory experiments, error analysis, lab reports"},
-      {"slug": "english-reading-skills", "code": "ENG 1101", "title": "English Reading Skills & Public Speaking", "topics": "Reading comprehension, critical reading, vocabulary, presentation & public speaking"},
-      {"slug": "discrete-mathematics", "code": "CSC 1204", "title": "Discrete Mathematics", "topics": "Propositional & predicate logic, proofs, sets, relations, functions, combinatorics, graphs, trees"},
-      {"slug": "object-oriented-programming-1", "code": "CSC 1205", "title": "Object Oriented Programming 1 (Java)", "topics": "Classes, objects, encapsulation, inheritance, polymorphism, abstraction, interfaces, exceptions, GUI"},
-      {"slug": "integral-calculus-ode", "code": "MAT 1205", "title": "Integral Calculus & Ordinary Diff. Equations", "topics": "Integration techniques, definite integrals, area/volume, first & higher-order ODEs"},
-      {"slug": "physics-2", "code": "PHY 1202", "title": "Physics 2 (Electricity & Magnetism)", "topics": "Electrostatics, Gauss's law, electric potential, capacitance, circuits, magnetism, Maxwell's laws"},
-      {"slug": "physics-2-lab", "code": "PHY 1203", "title": "Physics 2 Lab", "topics": "Electricity, magnetism, optics, Wheatstone bridge, meter bridge, oscilloscope & circuit lab experiments"},
-      {"slug": "english-writing-skills", "code": "ENG 1102", "title": "English Writing Skills & Communications", "topics": "Academic writing, essays, reports, business communication, grammar, citations"},
-      {"slug": "intro-to-electrical-circuits", "code": "EEE 1201", "title": "Introduction to Electrical Circuits", "topics": "Ohm's & Kirchhoff's laws, nodal/mesh analysis, Thevenin/Norton, AC/DC fundamentals"},
-      {"slug": "intro-to-electrical-circuits-lab", "code": "EEE 1202", "title": "Introduction to Electrical Circuits Lab", "topics": "Breadboard wiring, multimeter/oscilloscope measurement, KVL/KCL, Thevenin/Norton & RC circuit experiments"},
-      {"slug": "data-structures", "code": "CSC 2106", "title": "Data Structures", "topics": "Complexity, stacks, queues, linked lists, trees, BST, AVL, heaps, graphs, hashing, sorting"},
-      {"slug": "intro-to-database", "code": "CSC 2108", "title": "Introduction to Database", "topics": "ER modeling, relational schema, SQL queries, joins, normalization (1NF–BCNF), transactions, indexing"},
-      {"slug": "digital-logic-and-circuits", "code": "COE 2101", "title": "Digital Logic & Circuits", "topics": "Boolean algebra, K-maps, combinational logic, flip-flops, counters, registers, FSMs"},
-      {"slug": "complex-variable-laplace", "code": "MAT 2101", "title": "Complex Variable, Laplace & Z-Transform", "topics": "Complex functions, Cauchy-Riemann, contour integration, Laplace & Z-transforms"},
-      {"slug": "electronic-devices", "code": "EEE 2103", "title": "Electronic Devices", "topics": "Semiconductors, diodes, rectifiers, BJT, MOSFET, biasing, amplifiers, op-amps"},
-      {"slug": "algorithms", "code": "CSC 2211", "title": "Algorithms", "topics": "Divide & conquer, greedy, dynamic programming, BFS/DFS/Dijkstra/MST, backtracking, NP-completeness"},
-      {"slug": "object-oriented-programming-2", "code": "CSC 2210", "title": "Object Oriented Programming 2 (C#)", "topics": "C#/.NET, delegates, events, LINQ, database connectivity, Windows Forms, layered architecture"},
-      {"slug": "ooad", "code": "CSC 2209", "title": "Object Oriented Analysis & Design", "topics": "UML use cases, class/sequence/activity diagrams, GRASP, SOLID, GoF design patterns"},
-      {"slug": "matrices-vectors-fourier", "code": "MAT 2202", "title": "Matrices, Vectors & Fourier Analysis", "topics": "Linear systems, eigenvalues, vector calculus, Fourier series & transforms"},
-      {"slug": "data-communication", "code": "COE 3101", "title": "Data Communication", "topics": "Signals, modulation, multiplexing, transmission media, error detection/correction, switching"},
-      {"slug": "theory-of-computation", "code": "CSC 3113", "title": "Theory of Computation", "topics": "DFA, NFA, regex, CFG, PDA, Pumping Lemma, Turing machines, decidability"},
-      {"slug": "software-engineering", "code": "CSC 3112", "title": "Software Engineering", "topics": "SDLC, Agile/Scrum, requirements, architecture, design, testing, QA & maintenance"},
-      {"slug": "artificial-intelligence", "code": "CSC 3114", "title": "Artificial Intelligence & Expert Systems", "topics": "Search (BFS/DFS/A*), minimax/alpha-beta, CSP, logic & inference, Bayesian networks, ML basics"},
-      {"slug": "computer-org-architecture", "code": "COE 3102", "title": "Computer Organization & Architecture", "topics": "ISA, pipelining, hazards, cache memory, virtual memory, ALU & control unit"},
-      {"slug": "numerical-methods", "code": "MAT 3103", "title": "Numerical Methods for Science & Engg", "topics": "Root finding, interpolation, numerical differentiation/integration, ODE solvers, error analysis"},
-      {"slug": "operating-systems", "code": "CSC 3214", "title": "Operating Systems", "topics": "Processes, threads, CPU scheduling, synchronization, deadlocks, paging, virtual memory, file systems"},
-      {"slug": "web-technologies", "code": "CSC 3215", "title": "Web Technologies", "topics": "HTML5, CSS3, JavaScript, DOM, PHP/Node backend, REST APIs, sessions, auth & web security"},
-      {"slug": "compiler-design", "code": "CSC 3216", "title": "Compiler Design", "topics": "Lexical analysis, regex/DFA, parsing (LL/LR), syntax trees, semantic checks, intermediate code"},
-      {"slug": "computer-graphics", "code": "CSC 3217", "title": "Computer Graphics", "topics": "2D/3D transformations, line/circle drawing, clipping, projections, shading, OpenGL"},
-      {"slug": "computer-networks", "code": "COE 3206", "title": "Computer Networks", "topics": "OSI & TCP/IP, IPv4/IPv6 subnetting, routing (OSPF/BGP), TCP/UDP, DNS, HTTP, security"},
-      {"slug": "microprocessor-embedded", "code": "COE 3205", "title": "Microprocessor & Embedded Systems", "topics": "8086/ARM architecture, assembly, interrupts, timers, sensor & peripheral interfacing"},
-      {"slug": "machine-learning", "code": "CSC 4125", "title": "Machine Learning", "topics": "Supervised/unsupervised learning, regression, classification, SVM, trees, neural nets, evaluation"},
-      {"slug": "data-warehousing-mining", "code": "CSC 4126", "title": "Data Warehousing & Data Mining", "topics": "OLAP, star/snowflake schemas, ETL, association rules, clustering, classification"},
-      {"slug": "computer-vision", "code": "CSC 4127", "title": "Computer Vision & Pattern Recognition", "topics": "Image filtering, edge detection, features, segmentation, object detection, deep vision"},
-      {"slug": "software-quality-testing", "code": "CSC 4118", "title": "Software Quality & Testing", "topics": "Unit/integration/system testing, black-box/white-box, automation, QA metrics, CI/CD"},
-      {"slug": "human-computer-interaction", "code": "CSC 4128", "title": "Human Computer Interaction (HCI)", "topics": "Usability heuristics, user research, wireframing, prototyping, accessibility, UX evaluation"},
-      {"slug": "research-methodology", "code": "CSC 4197", "title": "Research Methodology", "topics": "Literature review, problem formulation, experimental design, academic writing, IEEE/APA citations"},
-      {"slug": "principles-of-accounting", "code": "ACC 2101", "title": "Principles of Accounting", "topics": "Accounting equation, journal entries, ledger, trial balance, adjusting entries, financial statements"},
-      {"slug": "principles-of-economics", "code": "ECO 2101", "title": "Principles of Economics", "topics": "Demand & supply, elasticity, market structures, GDP, inflation, monetary & fiscal policy"},
-      {"slug": "engineering-ethics", "code": "BAS 2104", "title": "Engineering Ethics & Management", "topics": "Professional ethics, IP law, project management, leadership, social responsibility"},
-      {"slug": "bangladesh-studies", "code": "BAS 2101", "title": "Bangladesh Studies (FST)", "topics": "History of Bengal, Liberation War 1971, Constitution, economy & society of Bangladesh"}
+      {
+        "slug": "intro-to-computer-studies",
+        "code": "CSC 1101",
+        "title": "Introduction to Computer Studies",
+        "topics": "Computing fundamentals, hardware, software, number systems, logic basics"
+      },
+      {
+        "slug": "intro-to-programming",
+        "code": "CSC 1102",
+        "title": "Introduction to Programming",
+        "topics": "C++ basics, loops, functions, arrays, pointers, strings, structures, file I/O"
+      },
+      {
+        "slug": "diff-calculus-coordinate-geo",
+        "code": "MAT 1102",
+        "title": "Diff. Calculus & Coordinate Geometry",
+        "topics": "Limits, continuity, differentiation, applications, 2D/3D coordinate geometry"
+      },
+      {
+        "slug": "physics-1",
+        "code": "PHY 1101",
+        "title": "Physics 1 (Mechanics, Waves & Heat)",
+        "topics": "Kinematics, Newton's laws, work-energy, rotational motion, waves, thermodynamics"
+      },
+      {
+        "slug": "physics-1-lab",
+        "code": "PHY 1102",
+        "title": "Physics 1 Lab",
+        "topics": "Mechanics, waves, optics & heat laboratory experiments, error analysis, lab reports"
+      },
+      {
+        "slug": "english-reading-skills",
+        "code": "ENG 1101",
+        "title": "English Reading Skills & Public Speaking",
+        "topics": "Reading comprehension, critical reading, vocabulary, presentation & public speaking"
+      },
+      {
+        "slug": "discrete-mathematics",
+        "code": "CSC 1204",
+        "title": "Discrete Mathematics",
+        "topics": "Propositional & predicate logic, proofs, sets, relations, functions, combinatorics, graphs, trees"
+      },
+      {
+        "slug": "object-oriented-programming-1",
+        "code": "CSC 1205",
+        "title": "Object Oriented Programming 1 (Java)",
+        "topics": "Classes, objects, encapsulation, inheritance, polymorphism, abstraction, interfaces, exceptions, GUI"
+      },
+      {
+        "slug": "integral-calculus-ode",
+        "code": "MAT 1205",
+        "title": "Integral Calculus & Ordinary Diff. Equations",
+        "topics": "Integration techniques, definite integrals, area/volume, first & higher-order ODEs"
+      },
+      {
+        "slug": "physics-2",
+        "code": "PHY 1202",
+        "title": "Physics 2 (Electricity & Magnetism)",
+        "topics": "Electrostatics, Gauss's law, electric potential, capacitance, circuits, magnetism, Maxwell's laws"
+      },
+      {
+        "slug": "physics-2-lab",
+        "code": "PHY 1203",
+        "title": "Physics 2 Lab",
+        "topics": "Electricity, magnetism, optics, Wheatstone bridge, meter bridge, oscilloscope & circuit lab experiments"
+      },
+      {
+        "slug": "english-writing-skills",
+        "code": "ENG 1102",
+        "title": "English Writing Skills & Communications",
+        "topics": "Academic writing, essays, reports, business communication, grammar, citations"
+      },
+      {
+        "slug": "intro-to-electrical-circuits",
+        "code": "EEE 1201",
+        "title": "Introduction to Electrical Circuits",
+        "topics": "Ohm's & Kirchhoff's laws, nodal/mesh analysis, Thevenin/Norton, AC/DC fundamentals"
+      },
+      {
+        "slug": "intro-to-electrical-circuits-lab",
+        "code": "EEE 1202",
+        "title": "Introduction to Electrical Circuits Lab",
+        "topics": "Breadboard wiring, multimeter/oscilloscope measurement, KVL/KCL, Thevenin/Norton & RC circuit experiments"
+      },
+      {
+        "slug": "data-structures",
+        "code": "CSC 2106",
+        "title": "Data Structures",
+        "topics": "Complexity, stacks, queues, linked lists, trees, BST, AVL, heaps, graphs, hashing, sorting"
+      },
+      {
+        "slug": "intro-to-database",
+        "code": "CSC 2108",
+        "title": "Introduction to Database",
+        "topics": "ER modeling, relational schema, SQL queries, joins, normalization (1NF–BCNF), transactions, indexing"
+      },
+      {
+        "slug": "digital-logic-and-circuits",
+        "code": "COE 2101",
+        "title": "Digital Logic & Circuits",
+        "topics": "Boolean algebra, K-maps, combinational logic, flip-flops, counters, registers, FSMs"
+      },
+      {
+        "slug": "complex-variable-laplace",
+        "code": "MAT 2101",
+        "title": "Complex Variable, Laplace & Z-Transform",
+        "topics": "Complex functions, Cauchy-Riemann, contour integration, Laplace & Z-transforms"
+      },
+      {
+        "slug": "electronic-devices",
+        "code": "EEE 2103",
+        "title": "Electronic Devices",
+        "topics": "Semiconductors, diodes, rectifiers, BJT, MOSFET, biasing, amplifiers, op-amps"
+      },
+      {
+        "slug": "algorithms",
+        "code": "CSC 2211",
+        "title": "Algorithms",
+        "topics": "Divide & conquer, greedy, dynamic programming, BFS/DFS/Dijkstra/MST, backtracking, NP-completeness"
+      },
+      {
+        "slug": "object-oriented-programming-2",
+        "code": "CSC 2210",
+        "title": "Object Oriented Programming 2 (C#)",
+        "topics": "C#/.NET, delegates, events, LINQ, database connectivity, Windows Forms, layered architecture"
+      },
+      {
+        "slug": "ooad",
+        "code": "CSC 2209",
+        "title": "Object Oriented Analysis & Design",
+        "topics": "UML use cases, class/sequence/activity diagrams, GRASP, SOLID, GoF design patterns"
+      },
+      {
+        "slug": "matrices-vectors-fourier",
+        "code": "MAT 2202",
+        "title": "Matrices, Vectors & Fourier Analysis",
+        "topics": "Linear systems, eigenvalues, vector calculus, Fourier series & transforms"
+      },
+      {
+        "slug": "data-communication",
+        "code": "COE 3101",
+        "title": "Data Communication",
+        "topics": "Signals, modulation, multiplexing, transmission media, error detection/correction, switching"
+      },
+      {
+        "slug": "theory-of-computation",
+        "code": "CSC 3113",
+        "title": "Theory of Computation",
+        "topics": "DFA, NFA, regex, CFG, PDA, Pumping Lemma, Turing machines, decidability"
+      },
+      {
+        "slug": "software-engineering",
+        "code": "CSC 3112",
+        "title": "Software Engineering",
+        "topics": "SDLC, Agile/Scrum, requirements, architecture, design, testing, QA & maintenance"
+      },
+      {
+        "slug": "artificial-intelligence",
+        "code": "CSC 3114",
+        "title": "Artificial Intelligence & Expert Systems",
+        "topics": "Search (BFS/DFS/A*), minimax/alpha-beta, CSP, logic & inference, Bayesian networks, ML basics"
+      },
+      {
+        "slug": "computer-org-architecture",
+        "code": "COE 3102",
+        "title": "Computer Organization & Architecture",
+        "topics": "ISA, pipelining, hazards, cache memory, virtual memory, ALU & control unit"
+      },
+      {
+        "slug": "numerical-methods",
+        "code": "MAT 3103",
+        "title": "Numerical Methods for Science & Engg",
+        "topics": "Root finding, interpolation, numerical differentiation/integration, ODE solvers, error analysis"
+      },
+      {
+        "slug": "operating-systems",
+        "code": "CSC 3214",
+        "title": "Operating Systems",
+        "topics": "Processes, threads, CPU scheduling, synchronization, deadlocks, paging, virtual memory, file systems"
+      },
+      {
+        "slug": "web-technologies",
+        "code": "CSC 3215",
+        "title": "Web Technologies",
+        "topics": "HTML5, CSS3, JavaScript, DOM, PHP/Node backend, REST APIs, sessions, auth & web security"
+      },
+      {
+        "slug": "compiler-design",
+        "code": "CSC 3216",
+        "title": "Compiler Design",
+        "topics": "Lexical analysis, regex/DFA, parsing (LL/LR), syntax trees, semantic checks, intermediate code"
+      },
+      {
+        "slug": "computer-graphics",
+        "code": "CSC 3217",
+        "title": "Computer Graphics",
+        "topics": "2D/3D transformations, line/circle drawing, clipping, projections, shading, OpenGL"
+      },
+      {
+        "slug": "computer-networks",
+        "code": "COE 3206",
+        "title": "Computer Networks",
+        "topics": "OSI & TCP/IP, IPv4/IPv6 subnetting, routing (OSPF/BGP), TCP/UDP, DNS, HTTP, security"
+      },
+      {
+        "slug": "microprocessor-embedded",
+        "code": "COE 3205",
+        "title": "Microprocessor & Embedded Systems",
+        "topics": "8086/ARM architecture, assembly, interrupts, timers, sensor & peripheral interfacing"
+      },
+      {
+        "slug": "machine-learning",
+        "code": "CSC 4125",
+        "title": "Machine Learning",
+        "topics": "Supervised/unsupervised learning, regression, classification, SVM, trees, neural nets, evaluation"
+      },
+      {
+        "slug": "data-warehousing-mining",
+        "code": "CSC 4126",
+        "title": "Data Warehousing & Data Mining",
+        "topics": "OLAP, star/snowflake schemas, ETL, association rules, clustering, classification"
+      },
+      {
+        "slug": "computer-vision",
+        "code": "CSC 4127",
+        "title": "Computer Vision & Pattern Recognition",
+        "topics": "Image filtering, edge detection, features, segmentation, object detection, deep vision"
+      },
+      {
+        "slug": "software-quality-testing",
+        "code": "CSC 4118",
+        "title": "Software Quality & Testing",
+        "topics": "Unit/integration/system testing, black-box/white-box, automation, QA metrics, CI/CD"
+      },
+      {
+        "slug": "human-computer-interaction",
+        "code": "CSC 4128",
+        "title": "Human Computer Interaction (HCI)",
+        "topics": "Usability heuristics, user research, wireframing, prototyping, accessibility, UX evaluation"
+      },
+      {
+        "slug": "research-methodology",
+        "code": "CSC 4197",
+        "title": "Research Methodology",
+        "topics": "Literature review, problem formulation, experimental design, academic writing, IEEE/APA citations"
+      },
+      {
+        "slug": "principles-of-accounting",
+        "code": "ACC 2101",
+        "title": "Principles of Accounting",
+        "topics": "Accounting equation, journal entries, ledger, trial balance, adjusting entries, financial statements"
+      },
+      {
+        "slug": "principles-of-economics",
+        "code": "ECO 2101",
+        "title": "Principles of Economics",
+        "topics": "Demand & supply, elasticity, market structures, GDP, inflation, monetary & fiscal policy"
+      },
+      {
+        "slug": "engineering-ethics",
+        "code": "BAS 2104",
+        "title": "Engineering Ethics & Management",
+        "topics": "Professional ethics, IP law, project management, leadership, social responsibility"
+      },
+      {
+        "slug": "bangladesh-studies",
+        "code": "BAS 2101",
+        "title": "Bangladesh Studies (FST)",
+        "topics": "History of Bengal, Liberation War 1971, Constitution, economy & society of Bangladesh"
+      },
+      {
+        "slug": "chemistry",
+        "code": "CHEM 1101",
+        "title": "Chemistry",
+        "topics": "Atomic structure, chemical bonding, thermodynamics, electrochemistry, organic & industrial chemistry"
+      },
+      {
+        "slug": "electronic-devices-lab",
+        "code": "EEE 2104",
+        "title": "Electronic Devices Lab",
+        "topics": "Diode characteristics, rectifiers, BJT/MOSFET curves, amplifier & op-amp lab experiments"
+      },
+      {
+        "slug": "data-structures-lab",
+        "code": "CSC 2107",
+        "title": "Data Structures Lab",
+        "topics": "Implementing stacks, queues, linked lists, trees, BST, graphs & sorting algorithms in C++"
+      },
+      {
+        "slug": "cad-drafting",
+        "code": "BAE 2101",
+        "title": "Computer Aided Design and Drafting",
+        "topics": "Engineering drawing, orthographic/isometric projections, AutoCAD 2D/3D modeling"
+      },
+      {
+        "slug": "digital-logic-circuits-lab",
+        "code": "COE 2102",
+        "title": "Digital Logic and Circuits Lab",
+        "topics": "Logic gate ICs, combinational/sequential circuits, flip-flops, counters & breadboard prototyping"
+      },
+      {
+        "slug": "computational-stats-prob",
+        "code": "MAT 3101",
+        "title": "Computational Statistics and Probability",
+        "topics": "Probability distributions, random variables, hypothesis testing, regression, statistical computing"
+      },
+      {
+        "slug": "business-communication",
+        "code": "ENG 2103",
+        "title": "Business Communication",
+        "topics": "Professional reports, proposals, memos, presentations, workplace & technical communication"
+      },
+      {
+        "slug": "engineering-management",
+        "code": "MGT 3202",
+        "title": "Engineering Management",
+        "topics": "Project planning, organizational management, engineering economics, leadership & operations"
+      },
+      {
+        "slug": "cos-elective-1",
+        "code": "CSC 4191",
+        "title": "COS Elective I",
+        "topics": "Computer Science elective seminar, specialized computing topics & applied coursework"
+      },
+      {
+        "slug": "cos-elective-2",
+        "code": "CSC 4292",
+        "title": "COS Elective II",
+        "topics": "Advanced Computer Science elective specialization & capstone topics"
+      },
+      {
+        "slug": "cse-major-1",
+        "code": "CSC 4181",
+        "title": "CSE Major I",
+        "topics": "Major track specialization course I (Software Engineering / AI / Systems / Networks)"
+      },
+      {
+        "slug": "cse-major-2",
+        "code": "CSC 4282",
+        "title": "CSE Major II",
+        "topics": "Major track specialization course II (advanced theory, architecture & applied labs)"
+      },
+      {
+        "slug": "cse-major-3",
+        "code": "CSC 4283",
+        "title": "CSE Major III",
+        "topics": "Major track specialization course III (capstone specialization topics)"
+      },
+      {
+        "slug": "thesis-project",
+        "code": "CSC 4298",
+        "title": "Thesis / Project",
+        "topics": "Undergraduate capstone research thesis or software/hardware engineering project & defense"
+      },
+      {
+        "slug": "internship",
+        "code": "CSC 4299",
+        "title": "Internship",
+        "topics": "Industry placement, professional software/IT practice, logbook & final internship report"
+      },
+      {
+        "slug": "advanced-database-mgmt",
+        "code": "CSC 3218",
+        "title": "Advanced Database Management System",
+        "topics": "Query optimization, concurrency control, distributed DBs, NoSQL, recovery & PL/SQL"
+      },
+      {
+        "slug": "basic-mechanical-engg",
+        "code": "ME 1101",
+        "title": "Basic Mechanical Engineering",
+        "topics": "Thermodynamics basics, engines, power transmission, heat transfer & fluid fundamentals"
+      },
+      {
+        "slug": "cs-mathematics",
+        "code": "CSC 3120",
+        "title": "Computer Science Mathematics",
+        "topics": "Number theory, combinatorics, recurrences, generating functions, asymptotic & algebraic structures"
+      },
+      {
+        "slug": "management-info-systems",
+        "code": "MIS 3101",
+        "title": "Management Information Systems",
+        "topics": "Enterprise IT systems, ERP, CRM, business process modeling, decision support & governance"
+      },
+      {
+        "slug": "signals-linear-systems",
+        "code": "EEE 3101",
+        "title": "Signals and Linear Systems",
+        "topics": "LTI systems, convolution, Fourier series/transforms, Laplace & Z-transforms"
+      },
+      {
+        "slug": "basic-graph-theory",
+        "code": "CSC 3222",
+        "title": "Basic Graph Theory",
+        "topics": "Paths, cycles, trees, planarity, graph coloring, matchings, network flows & Euler/Hamilton graphs"
+      },
+      {
+        "slug": "digital-system-design",
+        "code": "COE 3201",
+        "title": "Digital System Design",
+        "topics": "RTL design, finite state machines, datapath/control design, timing & hardware synthesis"
+      },
+      {
+        "slug": "image-processing",
+        "code": "CSC 4130",
+        "title": "Image Processing",
+        "topics": "Spatial/frequency filtering, histogram equalization, morphological ops, restoration & segmentation"
+      },
+      {
+        "slug": "multimedia-systems",
+        "code": "CSC 4131",
+        "title": "Multimedia Systems",
+        "topics": "Audio/image/video compression (JPEG, MPEG, H.264), streaming protocols & multimedia authoring"
+      },
+      {
+        "slug": "simulation-and-modeling",
+        "code": "CSC 4132",
+        "title": "Simulation and Modeling",
+        "topics": "Discrete-event simulation, Monte Carlo methods, queuing models, random variates & validation"
+      },
+      {
+        "slug": "enterprise-resource-planning",
+        "code": "MIS 4102",
+        "title": "Enterprise Resource Planning (ERP)",
+        "topics": "ERP architecture, SAP/Odoo modules, finance/SCM/HR integration & implementation lifecycle"
+      },
+      {
+        "slug": "natural-language-processing",
+        "code": "CSC 4135",
+        "title": "Natural Language Processing (NLP)",
+        "topics": "Tokenization, POS tagging, parsing, word embeddings, transformers, LLMs & text classification"
+      },
+      {
+        "slug": "software-dev-project-mgmt",
+        "code": "CSC 4136",
+        "title": "Software Development Project Management",
+        "topics": "Effort estimation (COCOMO), WBS, Agile/Scrum, risk management, scheduling & QA"
+      },
+      {
+        "slug": "advanced-computer-networks",
+        "code": "COE 4108",
+        "title": "Advanced Computer Networks",
+        "topics": "SDN, BGP/MPLS, QoS, IPv6, high-speed switching, traffic engineering & network performance"
+      },
+      {
+        "slug": "software-requirement-engg",
+        "code": "CSC 4138",
+        "title": "Software Requirement Engineering",
+        "topics": "Elicitation, SRS documentation, use cases, traceability, validation & change management"
+      },
+      {
+        "slug": "linear-programming",
+        "code": "MAT 3205",
+        "title": "Linear Programming",
+        "topics": "Simplex method, duality, sensitivity analysis, transportation & integer programming"
+      },
+      {
+        "slug": "network-security",
+        "code": "COE 4110",
+        "title": "Network Security",
+        "topics": "Cryptography, TLS/IPsec, firewalls, IDS/IPS, authentication protocols & attack mitigation"
+      },
+      {
+        "slug": "advanced-operating-systems",
+        "code": "CSC 4214",
+        "title": "Advanced Operating Systems",
+        "topics": "Distributed OS, microkernels, virtualization, containers, kernel concurrency & security"
+      },
+      {
+        "slug": "digital-design-vhdl-fpga",
+        "code": "COE 4112",
+        "title": "Digital Design with System (VHDL & FPGAs)",
+        "topics": "VHDL/SystemVerilog modeling, testbenches, synthesis, FPGA architecture & timing closure"
+      },
+      {
+        "slug": "robotics-engineering",
+        "code": "COE 4215",
+        "title": "Robotics Engineering",
+        "topics": "Forward/inverse kinematics, dynamics, path planning, sensors, actuators & ROS basics"
+      },
+      {
+        "slug": "business-intelligence-dss",
+        "code": "MIS 4105",
+        "title": "Business Intelligence and Decision Support",
+        "topics": "Data marts, KPI dashboards, predictive analytics, OLAP & executive decision support"
+      },
+      {
+        "slug": "telecommunications-engg",
+        "code": "EEE 4112",
+        "title": "Telecommunications Engineering",
+        "topics": "Cellular networks (4G/5G), optical fiber, satellite links, switching & traffic engineering"
+      },
+      {
+        "slug": "programming-in-python",
+        "code": "CSC 3125",
+        "title": "Programming in Python",
+        "topics": "Python syntax, OOP, comprehensions, modules, file/API handling, data & scripting workflows"
+      },
+      {
+        "slug": "advanced-programming-java",
+        "code": "CSC 3225",
+        "title": "Advanced Programming with Java",
+        "topics": "Spring Boot, JDBC/JPA, multithreading, networking, REST APIs & enterprise Java"
+      },
+      {
+        "slug": "advanced-programming-dotnet",
+        "code": "CSC 3226",
+        "title": "Advanced Programming with .NET",
+        "topics": "ASP.NET Core, Entity Framework, MVC/Web API, C# async, authentication & deployment"
+      },
+      {
+        "slug": "advanced-programming-web",
+        "code": "CSC 3227",
+        "title": "Advanced Programming with Web Technology",
+        "topics": "Modern JS/TypeScript, React/Next.js, Node/Express, GraphQL/REST, state & cloud deployment"
+      },
+      {
+        "slug": "advanced-algorithm-techniques",
+        "code": "CSC 4140",
+        "title": "Advanced Algorithm Techniques",
+        "topics": "Amortized analysis, network flows, string matching, randomized, approximation & parallel algorithms"
+      },
+      {
+        "slug": "network-resource-mgmt",
+        "code": "COE 4116",
+        "title": "Network Resource Management & Organization",
+        "topics": "SNMP, bandwidth allocation, traffic shaping, SLA monitoring & enterprise network administration"
+      },
+      {
+        "slug": "intro-to-data-science",
+        "code": "CSC 4142",
+        "title": "Introduction to Data Science",
+        "topics": "Data wrangling, EDA, statistical modeling, visualization & applied ML pipelines"
+      },
+      {
+        "slug": "cyber-laws-info-security",
+        "code": "CSC 4144",
+        "title": "Cyber Laws and Information Security",
+        "topics": "Information security governance, ISO 27001, digital forensics & Bangladesh cyber laws"
+      },
+      {
+        "slug": "bioinformatics",
+        "code": "CSC 4146",
+        "title": "Bioinformatics",
+        "topics": "Sequence alignment (BLAST), phylogenetics, genomics, protein folding & biological databases"
+      },
+      {
+        "slug": "parallel-computing",
+        "code": "CSC 4148",
+        "title": "Parallel Computing",
+        "topics": "OpenMP, MPI, GPU/CUDA programming, Amdahl's law, parallel algorithms & synchronization"
+      },
+      {
+        "slug": "wireless-sensor-networks",
+        "code": "COE 4218",
+        "title": "Wireless Sensor Networks",
+        "topics": "WSN protocols, ZigBee/LoRa, energy-efficient routing, localization & IoT deployments"
+      },
+      {
+        "slug": "industrial-electronics-drives",
+        "code": "EEE 4118",
+        "title": "Industrial Electronics, Drives & Instrumentation",
+        "topics": "Power converters, PLC automation, motor drives, transducers & industrial instrumentation"
+      },
+      {
+        "slug": "mobile-app-development",
+        "code": "CSC 4150",
+        "title": "Mobile Application Development",
+        "topics": "Android/Kotlin, Flutter/React Native, UI layouts, local storage, APIs & app publishing"
+      },
+      {
+        "slug": "software-arch-design-patterns",
+        "code": "CSC 4152",
+        "title": "Software Architecture & Design Patterns",
+        "topics": "Microservices, MVC/MVVM, Clean Architecture, creational/structural/behavioral patterns"
+      },
+      {
+        "slug": "digital-marketing",
+        "code": "MKT 4105",
+        "title": "Digital Marketing",
+        "topics": "SEO, SEM, social media strategy, content marketing, analytics & conversion optimization"
+      },
+      {
+        "slug": "ecommerce-egovernance",
+        "code": "MIS 4108",
+        "title": "E-Commerce, E-Governance & E-Services",
+        "topics": "Online business models, digital payments, e-governance frameworks & digital public services"
+      },
+      {
+        "slug": "digital-signal-processing",
+        "code": "EEE 3201",
+        "title": "Digital Signal Processing",
+        "topics": "Discrete-time signals, Z-transform, DFT/FFT, FIR & IIR digital filter design"
+      },
+      {
+        "slug": "vlsi-circuit-design",
+        "code": "COE 4104",
+        "title": "VLSI Circuit Design",
+        "topics": "CMOS logic, stick diagrams, layout rules, timing analysis & low-power IC design"
+      }
     ]
   },
   "data_science": {
@@ -56,19 +611,84 @@
     "name": "Data Science",
     "category_name": "AIUB — Data Science",
     "courses": [
-      {"slug": "ds-intro-data-science", "code": "DS 1101", "title": "Introduction to Data Science", "topics": "Data science lifecycle, data collection, ethics, Python & notebook workflows"},
-      {"slug": "ds-python-programming", "code": "DS 1102", "title": "Python Programming for Data Science", "topics": "Python fundamentals, NumPy, Pandas, data cleaning, EDA, Matplotlib/Seaborn"},
-      {"slug": "ds-calculus-optimization", "code": "MAT 1205", "title": "Calculus & Optimization for DS", "topics": "Multivariable calculus, gradients, Hessians, convex optimization, gradient descent"},
-      {"slug": "ds-probability-statistics", "code": "MAT 2102", "title": "Probability & Statistical Inference", "topics": "Distributions, Bayes theorem, hypothesis testing, confidence intervals, ANOVA, regression"},
-      {"slug": "ds-linear-algebra", "code": "MAT 2201", "title": "Linear Algebra for Data Science", "topics": "Vectors, matrices, eigenvalues, eigenvectors, SVD, PCA, vector spaces"},
-      {"slug": "ds-data-structures-algos", "code": "DS 2103", "title": "Data Structures & Algorithms for DS", "topics": "Complexity, trees, graphs, hashing, dynamic programming, efficient data pipelines"},
-      {"slug": "ds-databases-sql-nosql", "code": "DS 2204", "title": "Database Systems (SQL & NoSQL)", "topics": "Relational modeling, advanced SQL, indexing, MongoDB, distributed data stores"},
-      {"slug": "ds-data-visualization", "code": "DS 2205", "title": "Data Visualization & Storytelling", "topics": "Visual encoding, dashboards, Tableau/PowerBI, Plotly, interactive storytelling"},
-      {"slug": "ds-machine-learning", "code": "DS 3101", "title": "Machine Learning", "topics": "Regression, classification, SVM, trees, ensembles, clustering, cross-validation"},
-      {"slug": "ds-deep-learning", "code": "DS 3202", "title": "Deep Learning & Neural Networks", "topics": "Backpropagation, CNNs, RNNs, Attention & Transformers, PyTorch/TensorFlow"},
-      {"slug": "ds-nlp", "code": "DS 3204", "title": "Natural Language Processing (NLP)", "topics": "Tokenization, embeddings, sequence models, LLMs, sentiment, RAG & text mining"},
-      {"slug": "ds-big-data-analytics", "code": "DS 4101", "title": "Big Data & Distributed Analytics", "topics": "Hadoop, Apache Spark, Kafka streaming, cloud data warehouses, ETL pipelines"},
-      {"slug": "ds-time-series", "code": "DS 4103", "title": "Time Series Analysis & Forecasting", "topics": "Stationarity, ARIMA/SARIMA, exponential smoothing, Prophet, anomaly detection"}
+      {
+        "slug": "ds-intro-data-science",
+        "code": "DS 1101",
+        "title": "Introduction to Data Science",
+        "topics": "Data science lifecycle, data collection, ethics, Python & notebook workflows"
+      },
+      {
+        "slug": "ds-python-programming",
+        "code": "DS 1102",
+        "title": "Python Programming for Data Science",
+        "topics": "Python fundamentals, NumPy, Pandas, data cleaning, EDA, Matplotlib/Seaborn"
+      },
+      {
+        "slug": "ds-calculus-optimization",
+        "code": "MAT 1205",
+        "title": "Calculus & Optimization for DS",
+        "topics": "Multivariable calculus, gradients, Hessians, convex optimization, gradient descent"
+      },
+      {
+        "slug": "ds-probability-statistics",
+        "code": "MAT 2102",
+        "title": "Probability & Statistical Inference",
+        "topics": "Distributions, Bayes theorem, hypothesis testing, confidence intervals, ANOVA, regression"
+      },
+      {
+        "slug": "ds-linear-algebra",
+        "code": "MAT 2201",
+        "title": "Linear Algebra for Data Science",
+        "topics": "Vectors, matrices, eigenvalues, eigenvectors, SVD, PCA, vector spaces"
+      },
+      {
+        "slug": "ds-data-structures-algos",
+        "code": "DS 2103",
+        "title": "Data Structures & Algorithms for DS",
+        "topics": "Complexity, trees, graphs, hashing, dynamic programming, efficient data pipelines"
+      },
+      {
+        "slug": "ds-databases-sql-nosql",
+        "code": "DS 2204",
+        "title": "Database Systems (SQL & NoSQL)",
+        "topics": "Relational modeling, advanced SQL, indexing, MongoDB, distributed data stores"
+      },
+      {
+        "slug": "ds-data-visualization",
+        "code": "DS 2205",
+        "title": "Data Visualization & Storytelling",
+        "topics": "Visual encoding, dashboards, Tableau/PowerBI, Plotly, interactive storytelling"
+      },
+      {
+        "slug": "ds-machine-learning",
+        "code": "DS 3101",
+        "title": "Machine Learning",
+        "topics": "Regression, classification, SVM, trees, ensembles, clustering, cross-validation"
+      },
+      {
+        "slug": "ds-deep-learning",
+        "code": "DS 3202",
+        "title": "Deep Learning & Neural Networks",
+        "topics": "Backpropagation, CNNs, RNNs, Attention & Transformers, PyTorch/TensorFlow"
+      },
+      {
+        "slug": "ds-nlp",
+        "code": "DS 3204",
+        "title": "Natural Language Processing (NLP)",
+        "topics": "Tokenization, embeddings, sequence models, LLMs, sentiment, RAG & text mining"
+      },
+      {
+        "slug": "ds-big-data-analytics",
+        "code": "DS 4101",
+        "title": "Big Data & Distributed Analytics",
+        "topics": "Hadoop, Apache Spark, Kafka streaming, cloud data warehouses, ETL pipelines"
+      },
+      {
+        "slug": "ds-time-series",
+        "code": "DS 4103",
+        "title": "Time Series Analysis & Forecasting",
+        "topics": "Stationarity, ARIMA/SARIMA, exponential smoothing, Prophet, anomaly detection"
+      }
     ]
   },
   "cncs": {
@@ -76,15 +696,60 @@
     "name": "CNCS (Computer Network & Cyber Security)",
     "category_name": "AIUB — CNCS Courses",
     "courses": [
-      {"slug": "cncs-network-fundamentals", "code": "CNCS 1201", "title": "Network Fundamentals & Routing", "topics": "OSI/TCP-IP, IPv4/IPv6 subnetting, VLANs, switching, OSPF/BGP routing"},
-      {"slug": "cncs-linux-sysadmin", "code": "CNCS 2101", "title": "Linux & Systems Administration", "topics": "Shell scripting, permissions, systemd, networking, hardening, container basics"},
-      {"slug": "cncs-cryptography", "code": "CNCS 2202", "title": "Applied Cryptography", "topics": "Symmetric/asymmetric encryption, AES, RSA, ECC, hashing, HMAC, PKI/TLS"},
-      {"slug": "cncs-network-security", "code": "CNCS 2204", "title": "Network Security & Firewalls", "topics": "VPNs, IPsec, IDS/IPS, firewalls, NAC, wireless security, zero-trust networking"},
-      {"slug": "cncs-ethical-hacking", "code": "CNCS 3103", "title": "Ethical Hacking & Penetration Testing", "topics": "Reconnaissance, vulnerability assessment, OWASP Top 10, defensive remediation"},
-      {"slug": "cncs-web-app-security", "code": "CNCS 3105", "title": "Web & Application Security", "topics": "SQLi, XSS, CSRF, SSRF, auth/session security, secure SDLC, code auditing"},
-      {"slug": "cncs-digital-forensics", "code": "CNCS 3204", "title": "Digital Forensics & Incident Response", "topics": "Evidence acquisition, log analysis, memory/disk forensics, malware triage, IR playbooks"},
-      {"slug": "cncs-cloud-security", "code": "CNCS 4105", "title": "Cloud Security & DevSecOps", "topics": "IAM, cloud posture, Kubernetes security, secrets management, SIEM monitoring"},
-      {"slug": "cncs-cyber-law-grc", "code": "CNCS 4107", "title": "Cyber Law, Governance & Compliance", "topics": "ISO 27001, NIST CSF, risk assessment, privacy regulations, security policies"}
+      {
+        "slug": "cncs-network-fundamentals",
+        "code": "CNCS 1201",
+        "title": "Network Fundamentals & Routing",
+        "topics": "OSI/TCP-IP, IPv4/IPv6 subnetting, VLANs, switching, OSPF/BGP routing"
+      },
+      {
+        "slug": "cncs-linux-sysadmin",
+        "code": "CNCS 2101",
+        "title": "Linux & Systems Administration",
+        "topics": "Shell scripting, permissions, systemd, networking, hardening, container basics"
+      },
+      {
+        "slug": "cncs-cryptography",
+        "code": "CNCS 2202",
+        "title": "Applied Cryptography",
+        "topics": "Symmetric/asymmetric encryption, AES, RSA, ECC, hashing, HMAC, PKI/TLS"
+      },
+      {
+        "slug": "cncs-network-security",
+        "code": "CNCS 2204",
+        "title": "Network Security & Firewalls",
+        "topics": "VPNs, IPsec, IDS/IPS, firewalls, NAC, wireless security, zero-trust networking"
+      },
+      {
+        "slug": "cncs-ethical-hacking",
+        "code": "CNCS 3103",
+        "title": "Ethical Hacking & Penetration Testing",
+        "topics": "Reconnaissance, vulnerability assessment, OWASP Top 10, defensive remediation"
+      },
+      {
+        "slug": "cncs-web-app-security",
+        "code": "CNCS 3105",
+        "title": "Web & Application Security",
+        "topics": "SQLi, XSS, CSRF, SSRF, auth/session security, secure SDLC, code auditing"
+      },
+      {
+        "slug": "cncs-digital-forensics",
+        "code": "CNCS 3204",
+        "title": "Digital Forensics & Incident Response",
+        "topics": "Evidence acquisition, log analysis, memory/disk forensics, malware triage, IR playbooks"
+      },
+      {
+        "slug": "cncs-cloud-security",
+        "code": "CNCS 4105",
+        "title": "Cloud Security & DevSecOps",
+        "topics": "IAM, cloud posture, Kubernetes security, secrets management, SIEM monitoring"
+      },
+      {
+        "slug": "cncs-cyber-law-grc",
+        "code": "CNCS 4107",
+        "title": "Cyber Law, Governance & Compliance",
+        "topics": "ISO 27001, NIST CSF, risk assessment, privacy regulations, security policies"
+      }
     ]
   },
   "eee": {
@@ -92,23 +757,108 @@
     "name": "EEE (Electrical & Electronic Engineering)",
     "category_name": "AIUB — EEE Courses",
     "courses": [
-      {"slug": "eee-electrical-circuits-1", "code": "EEE 1201", "title": "Electrical Circuits 1 (DC)", "topics": "Ohm's & Kirchhoff's laws, nodal/mesh analysis, Thevenin/Norton, superposition, RC/RL transients"},
-      {"slug": "eee-electrical-circuits-2", "code": "EEE 2101", "title": "Electrical Circuits 2 (AC)", "topics": "Phasors, AC power, impedance, three-phase circuits, resonance, magnetically coupled circuits"},
-      {"slug": "eee-electronic-devices", "code": "EEE 2103", "title": "Electronic Devices", "topics": "Semiconductors, diodes, rectifiers, BJT, MOSFET biasing, small-signal models"},
-      {"slug": "eee-analog-electronics", "code": "EEE 2203", "title": "Analog Electronics", "topics": "Multistage amplifiers, differential amplifiers, op-amps, feedback, oscillators, active filters"},
-      {"slug": "eee-digital-logic-design", "code": "EEE 2205", "title": "Digital Logic Design", "topics": "Boolean algebra, K-maps, combinational circuits, flip-flops, counters, registers, FSMs"},
-      {"slug": "eee-energy-conversion-1", "code": "EEE 2207", "title": "Electrical Machines 1 (Transformers & DC)", "topics": "Magnetic circuits, single/3-phase transformers, DC generators & motors, efficiency"},
-      {"slug": "eee-energy-conversion-2", "code": "EEE 3103", "title": "Electrical Machines 2 (AC Machines)", "topics": "Induction motors, synchronous generators/motors, speed control, equivalent circuits"},
-      {"slug": "eee-electromagnetics", "code": "EEE 3105", "title": "Electromagnetic Fields & Waves", "topics": "Vector calculus, electrostatics, magnetostatics, Maxwell's equations, wave propagation, waveguides"},
-      {"slug": "eee-signals-and-systems", "code": "EEE 3101", "title": "Signals & Linear Systems", "topics": "LTI systems, convolution, Fourier series/transform, Laplace & Z-transforms, sampling"},
-      {"slug": "eee-dsp", "code": "EEE 3201", "title": "Digital Signal Processing (DSP)", "topics": "DFT/FFT, FIR & IIR filter design, spectral analysis, discrete-time systems"},
-      {"slug": "eee-communication-systems", "code": "EEE 3207", "title": "Principles of Communications", "topics": "AM, FM, PM, PCM, ASK/FSK/PSK/QAM, noise analysis, channel capacity"},
-      {"slug": "eee-power-systems", "code": "EEE 3203", "title": "Power Systems Analysis", "topics": "Transmission lines, per-unit system, load flow, symmetrical components, fault analysis"},
-      {"slug": "eee-power-electronics", "code": "EEE 4103", "title": "Power Electronics", "topics": "SCR, IGBT, rectifiers, DC-DC buck/boost converters, inverters, PWM motor drives"},
-      {"slug": "eee-microprocessors", "code": "EEE 3205", "title": "Microprocessors & Embedded Systems", "topics": "Architecture, assembly/C interfacing, timers, interrupts, ADC/DAC, microcontrollers"},
-      {"slug": "eee-control-systems", "code": "EEE 4101", "title": "Modern Control Systems", "topics": "Transfer functions, block diagrams, state-space, root locus, Bode/Nyquist plots, PID control"},
-      {"slug": "eee-vlsi", "code": "EEE 4107", "title": "VLSI Circuit Design", "topics": "CMOS inverters, stick diagrams, layout design rules, timing, low-power circuits"},
-      {"slug": "eee-renewable-energy", "code": "EEE 4205", "title": "Renewable Energy Technology", "topics": "Solar PV, wind energy, energy storage, smart grids, microgrids"}
+      {
+        "slug": "eee-electrical-circuits-1",
+        "code": "EEE 1201",
+        "title": "Electrical Circuits 1 (DC)",
+        "topics": "Ohm's & Kirchhoff's laws, nodal/mesh analysis, Thevenin/Norton, superposition, RC/RL transients"
+      },
+      {
+        "slug": "eee-electrical-circuits-2",
+        "code": "EEE 2101",
+        "title": "Electrical Circuits 2 (AC)",
+        "topics": "Phasors, AC power, impedance, three-phase circuits, resonance, magnetically coupled circuits"
+      },
+      {
+        "slug": "eee-electronic-devices",
+        "code": "EEE 2103",
+        "title": "Electronic Devices",
+        "topics": "Semiconductors, diodes, rectifiers, BJT, MOSFET biasing, small-signal models"
+      },
+      {
+        "slug": "eee-analog-electronics",
+        "code": "EEE 2203",
+        "title": "Analog Electronics",
+        "topics": "Multistage amplifiers, differential amplifiers, op-amps, feedback, oscillators, active filters"
+      },
+      {
+        "slug": "eee-digital-logic-design",
+        "code": "EEE 2205",
+        "title": "Digital Logic Design",
+        "topics": "Boolean algebra, K-maps, combinational circuits, flip-flops, counters, registers, FSMs"
+      },
+      {
+        "slug": "eee-energy-conversion-1",
+        "code": "EEE 2207",
+        "title": "Electrical Machines 1 (Transformers & DC)",
+        "topics": "Magnetic circuits, single/3-phase transformers, DC generators & motors, efficiency"
+      },
+      {
+        "slug": "eee-energy-conversion-2",
+        "code": "EEE 3103",
+        "title": "Electrical Machines 2 (AC Machines)",
+        "topics": "Induction motors, synchronous generators/motors, speed control, equivalent circuits"
+      },
+      {
+        "slug": "eee-electromagnetics",
+        "code": "EEE 3105",
+        "title": "Electromagnetic Fields & Waves",
+        "topics": "Vector calculus, electrostatics, magnetostatics, Maxwell's equations, wave propagation, waveguides"
+      },
+      {
+        "slug": "eee-signals-and-systems",
+        "code": "EEE 3101",
+        "title": "Signals & Linear Systems",
+        "topics": "LTI systems, convolution, Fourier series/transform, Laplace & Z-transforms, sampling"
+      },
+      {
+        "slug": "eee-dsp",
+        "code": "EEE 3201",
+        "title": "Digital Signal Processing (DSP)",
+        "topics": "DFT/FFT, FIR & IIR filter design, spectral analysis, discrete-time systems"
+      },
+      {
+        "slug": "eee-communication-systems",
+        "code": "EEE 3207",
+        "title": "Principles of Communications",
+        "topics": "AM, FM, PM, PCM, ASK/FSK/PSK/QAM, noise analysis, channel capacity"
+      },
+      {
+        "slug": "eee-power-systems",
+        "code": "EEE 3203",
+        "title": "Power Systems Analysis",
+        "topics": "Transmission lines, per-unit system, load flow, symmetrical components, fault analysis"
+      },
+      {
+        "slug": "eee-power-electronics",
+        "code": "EEE 4103",
+        "title": "Power Electronics",
+        "topics": "SCR, IGBT, rectifiers, DC-DC buck/boost converters, inverters, PWM motor drives"
+      },
+      {
+        "slug": "eee-microprocessors",
+        "code": "EEE 3205",
+        "title": "Microprocessors & Embedded Systems",
+        "topics": "Architecture, assembly/C interfacing, timers, interrupts, ADC/DAC, microcontrollers"
+      },
+      {
+        "slug": "eee-control-systems",
+        "code": "EEE 4101",
+        "title": "Modern Control Systems",
+        "topics": "Transfer functions, block diagrams, state-space, root locus, Bode/Nyquist plots, PID control"
+      },
+      {
+        "slug": "eee-vlsi",
+        "code": "EEE 4107",
+        "title": "VLSI Circuit Design",
+        "topics": "CMOS inverters, stick diagrams, layout design rules, timing, low-power circuits"
+      },
+      {
+        "slug": "eee-renewable-energy",
+        "code": "EEE 4205",
+        "title": "Renewable Energy Technology",
+        "topics": "Solar PV, wind energy, energy storage, smart grids, microgrids"
+      }
     ]
   },
   "coe": {
@@ -116,16 +866,66 @@
     "name": "CoE (Computer Engineering)",
     "category_name": "AIUB — CoE Courses",
     "courses": [
-      {"slug": "coe-programming-c-cpp", "code": "COE 1101", "title": "Structured & OO Programming", "topics": "C/C++ fundamentals, pointers, memory management, OOP design"},
-      {"slug": "coe-circuits-electronics", "code": "COE 2102", "title": "Circuits & Electronic Devices", "topics": "DC/AC circuits, diodes, transistors, op-amps, sensor conditioning"},
-      {"slug": "coe-digital-logic", "code": "COE 2101", "title": "Digital Logic & Circuit Design", "topics": "Logic gates, K-maps, adders, multiplexers, sequential circuits, Verilog HDL"},
-      {"slug": "coe-data-structures-algos", "code": "COE 2201", "title": "Data Structures & Algorithms", "topics": "Trees, graphs, dynamic programming, complexity analysis"},
-      {"slug": "coe-computer-architecture", "code": "COE 3102", "title": "Computer Organization & Architecture", "topics": "ISA, pipelining, hazards, cache memory, virtual memory, ALU & control unit"},
-      {"slug": "coe-operating-systems", "code": "COE 3105", "title": "Operating Systems & Concurrency", "topics": "Processes, threads, scheduling, deadlocks, memory & device drivers"},
-      {"slug": "coe-embedded-systems", "code": "COE 3203", "title": "Embedded Systems & IoT", "topics": "ARM/AVR microcontrollers, RTOS basics, UART/SPI/I2C protocols, sensor interfacing"},
-      {"slug": "coe-computer-networks", "code": "COE 3206", "title": "Computer Networks & Data Comm", "topics": "OSI/TCP-IP, routing, wireless networks, IoT networking"},
-      {"slug": "coe-vlsi-design", "code": "COE 4104", "title": "VLSI & FPGA Design", "topics": "CMOS logic, VHDL/Verilog synthesis, timing analysis, FPGA prototyping"},
-      {"slug": "coe-robotics-automation", "code": "COE 4201", "title": "Robotics & Control Engineering", "topics": "Kinematics, sensors, actuators, PID control, autonomous navigation"}
+      {
+        "slug": "coe-programming-c-cpp",
+        "code": "COE 1101",
+        "title": "Structured & OO Programming",
+        "topics": "C/C++ fundamentals, pointers, memory management, OOP design"
+      },
+      {
+        "slug": "coe-circuits-electronics",
+        "code": "COE 2102",
+        "title": "Circuits & Electronic Devices",
+        "topics": "DC/AC circuits, diodes, transistors, op-amps, sensor conditioning"
+      },
+      {
+        "slug": "coe-digital-logic",
+        "code": "COE 2101",
+        "title": "Digital Logic & Circuit Design",
+        "topics": "Logic gates, K-maps, adders, multiplexers, sequential circuits, Verilog HDL"
+      },
+      {
+        "slug": "coe-data-structures-algos",
+        "code": "COE 2201",
+        "title": "Data Structures & Algorithms",
+        "topics": "Trees, graphs, dynamic programming, complexity analysis"
+      },
+      {
+        "slug": "coe-computer-architecture",
+        "code": "COE 3102",
+        "title": "Computer Organization & Architecture",
+        "topics": "ISA, pipelining, hazards, cache memory, virtual memory, ALU & control unit"
+      },
+      {
+        "slug": "coe-operating-systems",
+        "code": "COE 3105",
+        "title": "Operating Systems & Concurrency",
+        "topics": "Processes, threads, scheduling, deadlocks, memory & device drivers"
+      },
+      {
+        "slug": "coe-embedded-systems",
+        "code": "COE 3203",
+        "title": "Embedded Systems & IoT",
+        "topics": "ARM/AVR microcontrollers, RTOS basics, UART/SPI/I2C protocols, sensor interfacing"
+      },
+      {
+        "slug": "coe-computer-networks",
+        "code": "COE 3206",
+        "title": "Computer Networks & Data Comm",
+        "topics": "OSI/TCP-IP, routing, wireless networks, IoT networking"
+      },
+      {
+        "slug": "coe-vlsi-design",
+        "code": "COE 4104",
+        "title": "VLSI & FPGA Design",
+        "topics": "CMOS logic, VHDL/Verilog synthesis, timing analysis, FPGA prototyping"
+      },
+      {
+        "slug": "coe-robotics-automation",
+        "code": "COE 4201",
+        "title": "Robotics & Control Engineering",
+        "topics": "Kinematics, sensors, actuators, PID control, autonomous navigation"
+      }
     ]
   },
   "ipe": {
@@ -133,16 +933,66 @@
     "name": "IPE (Industrial & Production Engineering)",
     "category_name": "AIUB — IPE Courses",
     "courses": [
-      {"slug": "ipe-engineering-materials", "code": "IPE 1201", "title": "Engineering Materials & Metallurgy", "topics": "Crystal structures, phase diagrams, ferrous/non-ferrous alloys, polymers, composites"},
-      {"slug": "ipe-engineering-mechanics", "code": "IPE 2100", "title": "Engineering Mechanics & Strength of Materials", "topics": "Statics, stress-strain, bending, torsion, deflection of beams"},
-      {"slug": "ipe-manufacturing-processes", "code": "IPE 2101", "title": "Manufacturing Processes", "topics": "Casting, machining, welding, forming, CNC fundamentals, metrology"},
-      {"slug": "ipe-cad-cam", "code": "IPE 2203", "title": "CAD/CAM & Product Design", "topics": "3D solid modeling, GD&T, CNC toolpaths, additive manufacturing"},
-      {"slug": "ipe-ergonomics", "code": "IPE 2205", "title": "Ergonomics & Work Study", "topics": "Time & motion study, anthropometry, workplace design, human factors"},
-      {"slug": "ipe-operations-research", "code": "IPE 3102", "title": "Operations Research", "topics": "Linear programming, Simplex, transportation/assignment, queuing theory, simulation"},
-      {"slug": "ipe-production-planning", "code": "IPE 3105", "title": "Production Planning & Control", "topics": "Forecasting, aggregate planning, MRP/ERP, scheduling, Kanban"},
-      {"slug": "ipe-supply-chain", "code": "IPE 3204", "title": "Supply Chain & Logistics Management", "topics": "Inventory models (EOQ), warehousing, lean supply chains, procurement"},
-      {"slug": "ipe-quality-management", "code": "IPE 4101", "title": "Total Quality Management & Six Sigma", "topics": "SPC control charts, process capability, Six Sigma DMAIC, ISO 9001, reliability"},
-      {"slug": "ipe-project-management", "code": "IPE 4202", "title": "Industrial Project & Engineering Management", "topics": "PERT/CPM, cost estimation, risk management, engineering economy"}
+      {
+        "slug": "ipe-engineering-materials",
+        "code": "IPE 1201",
+        "title": "Engineering Materials & Metallurgy",
+        "topics": "Crystal structures, phase diagrams, ferrous/non-ferrous alloys, polymers, composites"
+      },
+      {
+        "slug": "ipe-engineering-mechanics",
+        "code": "IPE 2100",
+        "title": "Engineering Mechanics & Strength of Materials",
+        "topics": "Statics, stress-strain, bending, torsion, deflection of beams"
+      },
+      {
+        "slug": "ipe-manufacturing-processes",
+        "code": "IPE 2101",
+        "title": "Manufacturing Processes",
+        "topics": "Casting, machining, welding, forming, CNC fundamentals, metrology"
+      },
+      {
+        "slug": "ipe-cad-cam",
+        "code": "IPE 2203",
+        "title": "CAD/CAM & Product Design",
+        "topics": "3D solid modeling, GD&T, CNC toolpaths, additive manufacturing"
+      },
+      {
+        "slug": "ipe-ergonomics",
+        "code": "IPE 2205",
+        "title": "Ergonomics & Work Study",
+        "topics": "Time & motion study, anthropometry, workplace design, human factors"
+      },
+      {
+        "slug": "ipe-operations-research",
+        "code": "IPE 3102",
+        "title": "Operations Research",
+        "topics": "Linear programming, Simplex, transportation/assignment, queuing theory, simulation"
+      },
+      {
+        "slug": "ipe-production-planning",
+        "code": "IPE 3105",
+        "title": "Production Planning & Control",
+        "topics": "Forecasting, aggregate planning, MRP/ERP, scheduling, Kanban"
+      },
+      {
+        "slug": "ipe-supply-chain",
+        "code": "IPE 3204",
+        "title": "Supply Chain & Logistics Management",
+        "topics": "Inventory models (EOQ), warehousing, lean supply chains, procurement"
+      },
+      {
+        "slug": "ipe-quality-management",
+        "code": "IPE 4101",
+        "title": "Total Quality Management & Six Sigma",
+        "topics": "SPC control charts, process capability, Six Sigma DMAIC, ISO 9001, reliability"
+      },
+      {
+        "slug": "ipe-project-management",
+        "code": "IPE 4202",
+        "title": "Industrial Project & Engineering Management",
+        "topics": "PERT/CPM, cost estimation, risk management, engineering economy"
+      }
     ]
   },
   "arch": {
@@ -150,14 +1000,54 @@
     "name": "Architecture (B.Arch)",
     "category_name": "AIUB — Architecture",
     "courses": [
-      {"slug": "arch-design-studio", "code": "ARC 1101", "title": "Architectural Design Studio", "topics": "Spatial composition, form & function, site analysis, concept development, presentation"},
-      {"slug": "arch-graphics-drafting", "code": "ARC 1103", "title": "Architectural Graphics & CAD", "topics": "Orthographic projection, perspective, AutoCAD, Revit/BIM, rendering"},
-      {"slug": "arch-history-theory", "code": "ARC 2102", "title": "History & Theory of Architecture", "topics": "Classical, Islamic, Bengal vernacular, modernist & contemporary architecture"},
-      {"slug": "arch-building-construction", "code": "ARC 2203", "title": "Building Materials & Construction", "topics": "Concrete, steel, masonry, timber, detailing, structural systems"},
-      {"slug": "arch-structure-for-architects", "code": "ARC 2205", "title": "Structural Systems for Architects", "topics": "Loads, trusses, frames, shells, seismic & wind-resistant design"},
-      {"slug": "arch-environmental-design", "code": "ARC 3104", "title": "Climate & Environmental Design", "topics": "Daylighting, passive cooling, acoustics, tropical architecture in Bangladesh"},
-      {"slug": "arch-urban-design", "code": "ARC 4102", "title": "Urban Design & Landscape Architecture", "topics": "City planning, public spaces, transit-oriented development, sustainable landscapes"},
-      {"slug": "arch-professional-practice", "code": "ARC 5101", "title": "Professional Practice & Building Codes", "topics": "BNBC building code, contracts, project estimation, architectural ethics"}
+      {
+        "slug": "arch-design-studio",
+        "code": "ARC 1101",
+        "title": "Architectural Design Studio",
+        "topics": "Spatial composition, form & function, site analysis, concept development, presentation"
+      },
+      {
+        "slug": "arch-graphics-drafting",
+        "code": "ARC 1103",
+        "title": "Architectural Graphics & CAD",
+        "topics": "Orthographic projection, perspective, AutoCAD, Revit/BIM, rendering"
+      },
+      {
+        "slug": "arch-history-theory",
+        "code": "ARC 2102",
+        "title": "History & Theory of Architecture",
+        "topics": "Classical, Islamic, Bengal vernacular, modernist & contemporary architecture"
+      },
+      {
+        "slug": "arch-building-construction",
+        "code": "ARC 2203",
+        "title": "Building Materials & Construction",
+        "topics": "Concrete, steel, masonry, timber, detailing, structural systems"
+      },
+      {
+        "slug": "arch-structure-for-architects",
+        "code": "ARC 2205",
+        "title": "Structural Systems for Architects",
+        "topics": "Loads, trusses, frames, shells, seismic & wind-resistant design"
+      },
+      {
+        "slug": "arch-environmental-design",
+        "code": "ARC 3104",
+        "title": "Climate & Environmental Design",
+        "topics": "Daylighting, passive cooling, acoustics, tropical architecture in Bangladesh"
+      },
+      {
+        "slug": "arch-urban-design",
+        "code": "ARC 4102",
+        "title": "Urban Design & Landscape Architecture",
+        "topics": "City planning, public spaces, transit-oriented development, sustainable landscapes"
+      },
+      {
+        "slug": "arch-professional-practice",
+        "code": "ARC 5101",
+        "title": "Professional Practice & Building Codes",
+        "topics": "BNBC building code, contracts, project estimation, architectural ethics"
+      }
     ]
   },
   "me": {
@@ -165,14 +1055,54 @@
     "name": "Mechanical Engineering",
     "category_name": "AIUB — Mechanical Engg",
     "courses": [
-      {"slug": "me-engineering-mechanics", "code": "ME 1201", "title": "Engineering Mechanics (Statics & Dynamics)", "topics": "Free-body diagrams, equilibrium, trusses, friction, kinematics, kinetics, work-energy"},
-      {"slug": "me-mechanics-of-solids", "code": "ME 2101", "title": "Mechanics of Solids", "topics": "Stress, strain, Mohr's circle, torsion, shear/moment diagrams, buckling"},
-      {"slug": "me-thermodynamics", "code": "ME 2102", "title": "Thermodynamics", "topics": "Laws of thermodynamics, pure substances, entropy, Carnot/Rankine/Brayton/Otto cycles"},
-      {"slug": "me-fluid-mechanics", "code": "ME 2203", "title": "Fluid Mechanics", "topics": "Fluid statics, Bernoulli equation, pipe flow, boundary layers, turbomachinery"},
-      {"slug": "me-machine-design", "code": "ME 3102", "title": "Machine Design & Kinematics", "topics": "Mechanisms, gears, shafts, bearings, fatigue failure, fasteners"},
-      {"slug": "me-heat-transfer", "code": "ME 3104", "title": "Heat & Mass Transfer", "topics": "Conduction, convection, radiation, heat exchangers, fins, thermal design"},
-      {"slug": "me-vibrations-control", "code": "ME 3205", "title": "Mechanical Vibrations & Mechatronics", "topics": "Free/forced vibrations, damping, modal analysis, actuators, control systems"},
-      {"slug": "me-hvac-refrigeration", "code": "ME 4103", "title": "Refrigeration & Air Conditioning (HVAC)", "topics": "Vapor-compression cycles, psychrometrics, cooling load calculation, HVAC design"}
+      {
+        "slug": "me-engineering-mechanics",
+        "code": "ME 1201",
+        "title": "Engineering Mechanics (Statics & Dynamics)",
+        "topics": "Free-body diagrams, equilibrium, trusses, friction, kinematics, kinetics, work-energy"
+      },
+      {
+        "slug": "me-mechanics-of-solids",
+        "code": "ME 2101",
+        "title": "Mechanics of Solids",
+        "topics": "Stress, strain, Mohr's circle, torsion, shear/moment diagrams, buckling"
+      },
+      {
+        "slug": "me-thermodynamics",
+        "code": "ME 2102",
+        "title": "Thermodynamics",
+        "topics": "Laws of thermodynamics, pure substances, entropy, Carnot/Rankine/Brayton/Otto cycles"
+      },
+      {
+        "slug": "me-fluid-mechanics",
+        "code": "ME 2203",
+        "title": "Fluid Mechanics",
+        "topics": "Fluid statics, Bernoulli equation, pipe flow, boundary layers, turbomachinery"
+      },
+      {
+        "slug": "me-machine-design",
+        "code": "ME 3102",
+        "title": "Machine Design & Kinematics",
+        "topics": "Mechanisms, gears, shafts, bearings, fatigue failure, fasteners"
+      },
+      {
+        "slug": "me-heat-transfer",
+        "code": "ME 3104",
+        "title": "Heat & Mass Transfer",
+        "topics": "Conduction, convection, radiation, heat exchangers, fins, thermal design"
+      },
+      {
+        "slug": "me-vibrations-control",
+        "code": "ME 3205",
+        "title": "Mechanical Vibrations & Mechatronics",
+        "topics": "Free/forced vibrations, damping, modal analysis, actuators, control systems"
+      },
+      {
+        "slug": "me-hvac-refrigeration",
+        "code": "ME 4103",
+        "title": "Refrigeration & Air Conditioning (HVAC)",
+        "topics": "Vapor-compression cycles, psychrometrics, cooling load calculation, HVAC design"
+      }
     ]
   },
   "bba": {
@@ -180,23 +1110,108 @@
     "name": "BBA (Business Administration)",
     "category_name": "AIUB — BBA Courses",
     "courses": [
-      {"slug": "bba-intro-to-business", "code": "MGT 1101", "title": "Introduction to Business", "topics": "Business ownership, corporate governance, global trade, entrepreneurship basics"},
-      {"slug": "bba-business-math", "code": "MAT 1101", "title": "Business Mathematics", "topics": "Linear/quadratic models, matrices, calculus for optimization, mathematics of finance"},
-      {"slug": "bba-financial-accounting", "code": "ACC 1101", "title": "Financial Accounting", "topics": "Accounting cycle, journal/ledger, trial balance, financial statements, IFRS basics"},
-      {"slug": "bba-managerial-accounting", "code": "ACC 2102", "title": "Cost & Managerial Accounting", "topics": "CVP analysis, job/process costing, budgeting, variance analysis, decision making"},
-      {"slug": "bba-microeconomics", "code": "ECO 1101", "title": "Principles of Microeconomics", "topics": "Supply & demand, elasticity, consumer choice, production, market structures"},
-      {"slug": "bba-macroeconomics", "code": "ECO 1202", "title": "Principles of Macroeconomics", "topics": "GDP, inflation, unemployment, monetary & fiscal policy, international trade"},
-      {"slug": "bba-principles-of-finance", "code": "FIN 2101", "title": "Principles of Finance", "topics": "Time value of money, NPV/IRR, bond & stock valuation, risk & return, CAPM"},
-      {"slug": "bba-corporate-finance", "code": "FIN 3102", "title": "Corporate Finance & Investment", "topics": "Capital structure, WACC, dividend policy, portfolio theory, M&A"},
-      {"slug": "bba-principles-of-marketing", "code": "MKT 2101", "title": "Principles of Marketing", "topics": "STP segmentation, 4Ps marketing mix, consumer behavior, branding, digital marketing"},
-      {"slug": "bba-marketing-management", "code": "MKT 3102", "title": "Marketing Management & Brand Strategy", "topics": "Market research, product lifecycle, integrated marketing communications, CRM"},
-      {"slug": "bba-management-ob", "code": "MGT 2101", "title": "Management & Organizational Behavior", "topics": "Planning, leadership, motivation theories, team dynamics, organizational culture"},
-      {"slug": "bba-hrm", "code": "HRM 3101", "title": "Human Resource Management", "topics": "Recruitment, training, performance appraisal, compensation, Bangladesh labor law"},
-      {"slug": "bba-business-statistics", "code": "OSC 2102", "title": "Business Statistics & Analytics", "topics": "Descriptive stats, probability, sampling, hypothesis testing, regression"},
-      {"slug": "bba-operations-scm", "code": "OSC 3103", "title": "Operations & Supply Chain Management", "topics": "Process analysis, inventory control, quality management, logistics"},
-      {"slug": "bba-mis", "code": "MIS 2101", "title": "Management Information Systems (MIS)", "topics": "ERP, CRM, BI dashboards, enterprise databases, digital transformation"},
-      {"slug": "bba-business-law", "code": "LAW 2101", "title": "Business & Commercial Law", "topics": "Contract Act, Sale of Goods, Companies Act, negotiable instruments"},
-      {"slug": "bba-strategic-management", "code": "MGT 4101", "title": "Strategic Management", "topics": "SWOT, Porter's Five Forces, competitive advantage, corporate strategy, case studies"}
+      {
+        "slug": "bba-intro-to-business",
+        "code": "MGT 1101",
+        "title": "Introduction to Business",
+        "topics": "Business ownership, corporate governance, global trade, entrepreneurship basics"
+      },
+      {
+        "slug": "bba-business-math",
+        "code": "MAT 1101",
+        "title": "Business Mathematics",
+        "topics": "Linear/quadratic models, matrices, calculus for optimization, mathematics of finance"
+      },
+      {
+        "slug": "bba-financial-accounting",
+        "code": "ACC 1101",
+        "title": "Financial Accounting",
+        "topics": "Accounting cycle, journal/ledger, trial balance, financial statements, IFRS basics"
+      },
+      {
+        "slug": "bba-managerial-accounting",
+        "code": "ACC 2102",
+        "title": "Cost & Managerial Accounting",
+        "topics": "CVP analysis, job/process costing, budgeting, variance analysis, decision making"
+      },
+      {
+        "slug": "bba-microeconomics",
+        "code": "ECO 1101",
+        "title": "Principles of Microeconomics",
+        "topics": "Supply & demand, elasticity, consumer choice, production, market structures"
+      },
+      {
+        "slug": "bba-macroeconomics",
+        "code": "ECO 1202",
+        "title": "Principles of Macroeconomics",
+        "topics": "GDP, inflation, unemployment, monetary & fiscal policy, international trade"
+      },
+      {
+        "slug": "bba-principles-of-finance",
+        "code": "FIN 2101",
+        "title": "Principles of Finance",
+        "topics": "Time value of money, NPV/IRR, bond & stock valuation, risk & return, CAPM"
+      },
+      {
+        "slug": "bba-corporate-finance",
+        "code": "FIN 3102",
+        "title": "Corporate Finance & Investment",
+        "topics": "Capital structure, WACC, dividend policy, portfolio theory, M&A"
+      },
+      {
+        "slug": "bba-principles-of-marketing",
+        "code": "MKT 2101",
+        "title": "Principles of Marketing",
+        "topics": "STP segmentation, 4Ps marketing mix, consumer behavior, branding, digital marketing"
+      },
+      {
+        "slug": "bba-marketing-management",
+        "code": "MKT 3102",
+        "title": "Marketing Management & Brand Strategy",
+        "topics": "Market research, product lifecycle, integrated marketing communications, CRM"
+      },
+      {
+        "slug": "bba-management-ob",
+        "code": "MGT 2101",
+        "title": "Management & Organizational Behavior",
+        "topics": "Planning, leadership, motivation theories, team dynamics, organizational culture"
+      },
+      {
+        "slug": "bba-hrm",
+        "code": "HRM 3101",
+        "title": "Human Resource Management",
+        "topics": "Recruitment, training, performance appraisal, compensation, Bangladesh labor law"
+      },
+      {
+        "slug": "bba-business-statistics",
+        "code": "OSC 2102",
+        "title": "Business Statistics & Analytics",
+        "topics": "Descriptive stats, probability, sampling, hypothesis testing, regression"
+      },
+      {
+        "slug": "bba-operations-scm",
+        "code": "OSC 3103",
+        "title": "Operations & Supply Chain Management",
+        "topics": "Process analysis, inventory control, quality management, logistics"
+      },
+      {
+        "slug": "bba-mis",
+        "code": "MIS 2101",
+        "title": "Management Information Systems (MIS)",
+        "topics": "ERP, CRM, BI dashboards, enterprise databases, digital transformation"
+      },
+      {
+        "slug": "bba-business-law",
+        "code": "LAW 2101",
+        "title": "Business & Commercial Law",
+        "topics": "Contract Act, Sale of Goods, Companies Act, negotiable instruments"
+      },
+      {
+        "slug": "bba-strategic-management",
+        "code": "MGT 4101",
+        "title": "Strategic Management",
+        "topics": "SWOT, Porter's Five Forces, competitive advantage, corporate strategy, case studies"
+      }
     ]
   },
   "english": {
@@ -204,14 +1219,54 @@
     "name": "English (BA / MA in English)",
     "category_name": "AIUB — English Courses",
     "courses": [
-      {"slug": "eng-writing-skills", "code": "ENG 1101", "title": "Academic Reading & Writing Skills", "topics": "Academic essays, thesis writing, paragraph coherence, grammar, citations"},
-      {"slug": "eng-phonetics-phonology", "code": "ENG 1202", "title": "Phonetics & Phonology", "topics": "IPA transcription, articulatory phonetics, stress, intonation, phonological rules"},
-      {"slug": "eng-linguistics", "code": "ENG 2102", "title": "Introduction to Linguistics", "topics": "Morphology, syntax, semantics, pragmatics, sociolinguistics, psycholinguistics"},
-      {"slug": "eng-history-english-lit", "code": "ENG 2105", "title": "History of English Literature", "topics": "Old/Middle English, Renaissance, Neoclassical, Romantic, Victorian & Modern eras"},
-      {"slug": "eng-shakespeare-drama", "code": "ENG 2203", "title": "Shakespeare & Classical Drama", "topics": "Tragedy, comedy, dramatic irony, close reading of major plays"},
-      {"slug": "eng-poetry-fiction", "code": "ENG 2206", "title": "English Poetry & Modern Fiction", "topics": "Poetic meter, imagery, narrative technique, modernist & postcolonial novels"},
-      {"slug": "eng-literary-criticism", "code": "ENG 3104", "title": "Literary Theory & Criticism", "topics": "Formalism, structuralism, feminism, postcolonialism, Marxism, postmodernism"},
-      {"slug": "eng-elt-tesol", "code": "ENG 3204", "title": "ELT & TESOL Methodology", "topics": "Second language acquisition, curriculum design, classroom techniques, testing"}
+      {
+        "slug": "eng-writing-skills",
+        "code": "ENG 1101",
+        "title": "Academic Reading & Writing Skills",
+        "topics": "Academic essays, thesis writing, paragraph coherence, grammar, citations"
+      },
+      {
+        "slug": "eng-phonetics-phonology",
+        "code": "ENG 1202",
+        "title": "Phonetics & Phonology",
+        "topics": "IPA transcription, articulatory phonetics, stress, intonation, phonological rules"
+      },
+      {
+        "slug": "eng-linguistics",
+        "code": "ENG 2102",
+        "title": "Introduction to Linguistics",
+        "topics": "Morphology, syntax, semantics, pragmatics, sociolinguistics, psycholinguistics"
+      },
+      {
+        "slug": "eng-history-english-lit",
+        "code": "ENG 2105",
+        "title": "History of English Literature",
+        "topics": "Old/Middle English, Renaissance, Neoclassical, Romantic, Victorian & Modern eras"
+      },
+      {
+        "slug": "eng-shakespeare-drama",
+        "code": "ENG 2203",
+        "title": "Shakespeare & Classical Drama",
+        "topics": "Tragedy, comedy, dramatic irony, close reading of major plays"
+      },
+      {
+        "slug": "eng-poetry-fiction",
+        "code": "ENG 2206",
+        "title": "English Poetry & Modern Fiction",
+        "topics": "Poetic meter, imagery, narrative technique, modernist & postcolonial novels"
+      },
+      {
+        "slug": "eng-literary-criticism",
+        "code": "ENG 3104",
+        "title": "Literary Theory & Criticism",
+        "topics": "Formalism, structuralism, feminism, postcolonialism, Marxism, postmodernism"
+      },
+      {
+        "slug": "eng-elt-tesol",
+        "code": "ENG 3204",
+        "title": "ELT & TESOL Methodology",
+        "topics": "Second language acquisition, curriculum design, classroom techniques, testing"
+      }
     ]
   },
   "law": {
@@ -219,16 +1274,66 @@
     "name": "Law (LL.B / LL.M)",
     "category_name": "AIUB — Law (LL.B)",
     "courses": [
-      {"slug": "law-jurisprudence", "code": "LAW 1100", "title": "Jurisprudence & Legal Theory", "topics": "Natural law, positivism, realism, rights & duties, sources of law"},
-      {"slug": "law-constitutional", "code": "LAW 1101", "title": "Constitutional Law of Bangladesh", "topics": "Fundamental rights, separation of powers, judicial review, writ jurisdiction, amendments"},
-      {"slug": "law-contract-tort", "code": "LAW 1202", "title": "Law of Contract & Tort", "topics": "Offer, acceptance, consideration, breach & remedies, negligence, defamation"},
-      {"slug": "law-muslim-hindu-family", "code": "LAW 1204", "title": "Family Law (Muslim & Hindu Law)", "topics": "Marriage, dower, divorce, maintenance, guardianship, inheritance"},
-      {"slug": "law-criminal-penal", "code": "LAW 2103", "title": "Criminal Law & Penal Code", "topics": "Actus reus, mens rea, general exceptions, offences against person & property"},
-      {"slug": "law-property-transfer", "code": "LAW 2205", "title": "Land & Transfer of Property Law", "topics": "Transfer of Property Act, registration, easements, land administration in Bangladesh"},
-      {"slug": "law-cpc-crpc", "code": "LAW 3101", "title": "Civil & Criminal Procedure (CPC & CrPC)", "topics": "Jurisdiction, pleadings, FIR, bail, trial procedure, appeals, revision"},
-      {"slug": "law-evidence", "code": "LAW 3102", "title": "Law of Evidence", "topics": "Relevancy, confessions, dying declarations, burden of proof, witness examination"},
-      {"slug": "law-company-commercial", "code": "LAW 3104", "title": "Company, Banking & Commercial Law", "topics": "Companies Act, corporate governance, negotiable instruments, insolvency, arbitration"},
-      {"slug": "law-public-international", "code": "LAW 4102", "title": "Public International Law & Human Rights", "topics": "Treaties, state sovereignty, UN Charter, ICJ, international humanitarian & human rights law"}
+      {
+        "slug": "law-jurisprudence",
+        "code": "LAW 1100",
+        "title": "Jurisprudence & Legal Theory",
+        "topics": "Natural law, positivism, realism, rights & duties, sources of law"
+      },
+      {
+        "slug": "law-constitutional",
+        "code": "LAW 1101",
+        "title": "Constitutional Law of Bangladesh",
+        "topics": "Fundamental rights, separation of powers, judicial review, writ jurisdiction, amendments"
+      },
+      {
+        "slug": "law-contract-tort",
+        "code": "LAW 1202",
+        "title": "Law of Contract & Tort",
+        "topics": "Offer, acceptance, consideration, breach & remedies, negligence, defamation"
+      },
+      {
+        "slug": "law-muslim-hindu-family",
+        "code": "LAW 1204",
+        "title": "Family Law (Muslim & Hindu Law)",
+        "topics": "Marriage, dower, divorce, maintenance, guardianship, inheritance"
+      },
+      {
+        "slug": "law-criminal-penal",
+        "code": "LAW 2103",
+        "title": "Criminal Law & Penal Code",
+        "topics": "Actus reus, mens rea, general exceptions, offences against person & property"
+      },
+      {
+        "slug": "law-property-transfer",
+        "code": "LAW 2205",
+        "title": "Land & Transfer of Property Law",
+        "topics": "Transfer of Property Act, registration, easements, land administration in Bangladesh"
+      },
+      {
+        "slug": "law-cpc-crpc",
+        "code": "LAW 3101",
+        "title": "Civil & Criminal Procedure (CPC & CrPC)",
+        "topics": "Jurisdiction, pleadings, FIR, bail, trial procedure, appeals, revision"
+      },
+      {
+        "slug": "law-evidence",
+        "code": "LAW 3102",
+        "title": "Law of Evidence",
+        "topics": "Relevancy, confessions, dying declarations, burden of proof, witness examination"
+      },
+      {
+        "slug": "law-company-commercial",
+        "code": "LAW 3104",
+        "title": "Company, Banking & Commercial Law",
+        "topics": "Companies Act, corporate governance, negotiable instruments, insolvency, arbitration"
+      },
+      {
+        "slug": "law-public-international",
+        "code": "LAW 4102",
+        "title": "Public International Law & Human Rights",
+        "topics": "Treaties, state sovereignty, UN Charter, ICJ, international humanitarian & human rights law"
+      }
     ]
   },
   "economics": {
@@ -236,14 +1341,54 @@
     "name": "Economics (BSS in Economics)",
     "category_name": "AIUB — Economics",
     "courses": [
-      {"slug": "eco-microeconomics", "code": "ECO 1101", "title": "Microeconomic Theory", "topics": "Consumer utility, indifference curves, production & cost, competition, monopoly, game theory"},
-      {"slug": "eco-macroeconomics", "code": "ECO 1202", "title": "Macroeconomic Theory", "topics": "National income, IS-LM, AD-AS, inflation, unemployment, monetary & fiscal policy"},
-      {"slug": "eco-math-economics", "code": "ECO 2101", "title": "Mathematical Economics", "topics": "Matrix algebra, comparative statics, constrained optimization (Lagrange), dynamic models"},
-      {"slug": "eco-statistics", "code": "ECO 2102", "title": "Statistics for Economics", "topics": "Probability, distributions, estimation, hypothesis testing, correlation"},
-      {"slug": "eco-econometrics", "code": "ECO 3103", "title": "Econometrics", "topics": "OLS regression, Gauss-Markov, multicollinearity, heteroskedasticity, panel & time series"},
-      {"slug": "eco-international-trade", "code": "ECO 3105", "title": "International Trade & Finance", "topics": "Comparative advantage, tariffs, WTO, exchange rates, balance of payments"},
-      {"slug": "eco-public-finance", "code": "ECO 3202", "title": "Public Finance & Fiscal Policy", "topics": "Public goods, externalities, taxation incidence, government budgets, fiscal deficits"},
-      {"slug": "eco-development", "code": "ECO 3204", "title": "Development & Bangladesh Economy", "topics": "Growth models (Solow), poverty & inequality, industrialization, RMG & remittance economy"}
+      {
+        "slug": "eco-microeconomics",
+        "code": "ECO 1101",
+        "title": "Microeconomic Theory",
+        "topics": "Consumer utility, indifference curves, production & cost, competition, monopoly, game theory"
+      },
+      {
+        "slug": "eco-macroeconomics",
+        "code": "ECO 1202",
+        "title": "Macroeconomic Theory",
+        "topics": "National income, IS-LM, AD-AS, inflation, unemployment, monetary & fiscal policy"
+      },
+      {
+        "slug": "eco-math-economics",
+        "code": "ECO 2101",
+        "title": "Mathematical Economics",
+        "topics": "Matrix algebra, comparative statics, constrained optimization (Lagrange), dynamic models"
+      },
+      {
+        "slug": "eco-statistics",
+        "code": "ECO 2102",
+        "title": "Statistics for Economics",
+        "topics": "Probability, distributions, estimation, hypothesis testing, correlation"
+      },
+      {
+        "slug": "eco-econometrics",
+        "code": "ECO 3103",
+        "title": "Econometrics",
+        "topics": "OLS regression, Gauss-Markov, multicollinearity, heteroskedasticity, panel & time series"
+      },
+      {
+        "slug": "eco-international-trade",
+        "code": "ECO 3105",
+        "title": "International Trade & Finance",
+        "topics": "Comparative advantage, tariffs, WTO, exchange rates, balance of payments"
+      },
+      {
+        "slug": "eco-public-finance",
+        "code": "ECO 3202",
+        "title": "Public Finance & Fiscal Policy",
+        "topics": "Public goods, externalities, taxation incidence, government budgets, fiscal deficits"
+      },
+      {
+        "slug": "eco-development",
+        "code": "ECO 3204",
+        "title": "Development & Bangladesh Economy",
+        "topics": "Growth models (Solow), poverty & inequality, industrialization, RMG & remittance economy"
+      }
     ]
   },
   "mmc": {
@@ -251,12 +1396,42 @@
     "name": "MMC (Media & Mass Communication)",
     "category_name": "AIUB — MMC Courses",
     "courses": [
-      {"slug": "mmc-intro-mass-comm", "code": "MMC 1101", "title": "Introduction to Mass Communication", "topics": "Communication models, media theories, agenda setting, media literacy"},
-      {"slug": "mmc-journalism", "code": "MMC 1201", "title": "News Reporting & Journalism", "topics": "News values, inverted pyramid, interviewing, investigative & feature writing"},
-      {"slug": "mmc-photography-visual", "code": "MMC 2102", "title": "Photojournalism & Visual Storytelling", "topics": "Composition, exposure, lighting, visual ethics, photo essays"},
-      {"slug": "mmc-broadcast-production", "code": "MMC 2202", "title": "Broadcast, Film & Digital Production", "topics": "Scriptwriting, camera framing, audio/video editing, documentary filmmaking"},
-      {"slug": "mmc-pr-advertising", "code": "MMC 3103", "title": "Public Relations & Advertising", "topics": "Campaign planning, brand communication, crisis PR, copywriting, digital media strategy"},
-      {"slug": "mmc-media-law-ethics", "code": "MMC 3204", "title": "Media Law, Ethics & Digital Rights", "topics": "Press freedom, defamation, copyright, journalistic ethics in Bangladesh"}
+      {
+        "slug": "mmc-intro-mass-comm",
+        "code": "MMC 1101",
+        "title": "Introduction to Mass Communication",
+        "topics": "Communication models, media theories, agenda setting, media literacy"
+      },
+      {
+        "slug": "mmc-journalism",
+        "code": "MMC 1201",
+        "title": "News Reporting & Journalism",
+        "topics": "News values, inverted pyramid, interviewing, investigative & feature writing"
+      },
+      {
+        "slug": "mmc-photography-visual",
+        "code": "MMC 2102",
+        "title": "Photojournalism & Visual Storytelling",
+        "topics": "Composition, exposure, lighting, visual ethics, photo essays"
+      },
+      {
+        "slug": "mmc-broadcast-production",
+        "code": "MMC 2202",
+        "title": "Broadcast, Film & Digital Production",
+        "topics": "Scriptwriting, camera framing, audio/video editing, documentary filmmaking"
+      },
+      {
+        "slug": "mmc-pr-advertising",
+        "code": "MMC 3103",
+        "title": "Public Relations & Advertising",
+        "topics": "Campaign planning, brand communication, crisis PR, copywriting, digital media strategy"
+      },
+      {
+        "slug": "mmc-media-law-ethics",
+        "code": "MMC 3204",
+        "title": "Media Law, Ethics & Digital Rights",
+        "topics": "Press freedom, defamation, copyright, journalistic ethics in Bangladesh"
+      }
     ]
   },
   "pharmacy": {
@@ -264,15 +1439,60 @@
     "name": "Pharmacy (B.Pharm)",
     "category_name": "AIUB — Pharmacy",
     "courses": [
-      {"slug": "pharm-inorganic-organic", "code": "PHR 1101", "title": "Pharmaceutical Inorganic & Organic Chemistry", "topics": "Acid-base, coordination chemistry, stereochemistry, reaction mechanisms, heterocycles"},
-      {"slug": "pharm-anatomy-physiology", "code": "PHR 1103", "title": "Human Anatomy & Physiology", "topics": "Cardiovascular, nervous, renal, respiratory, endocrine & GI physiology"},
-      {"slug": "pharm-pharmaceutics", "code": "PHR 1201", "title": "Physical Pharmacy & Pharmaceutics", "topics": "Dosage forms, solubility, kinetics, rheology, tablets/capsules, sterile preparations"},
-      {"slug": "pharm-pharmacognosy", "code": "PHR 2102", "title": "Pharmacognosy & Natural Products", "topics": "Alkaloids, glycosides, terpenoids, extraction, phytochemistry, herbal medicine"},
-      {"slug": "pharm-microbiology", "code": "PHR 2104", "title": "Pharmaceutical Microbiology", "topics": "Sterilization, aseptic processing, antimicrobial assays, vaccines, GMP hygiene"},
-      {"slug": "pharm-pharmacology", "code": "PHR 2202", "title": "Pharmacology & Therapeutics", "topics": "Pharmacokinetics, pharmacodynamics, autonomic/CNS/cardiovascular drugs, toxicology"},
-      {"slug": "pharm-medicinal-chemistry", "code": "PHR 3103", "title": "Medicinal & Pharmaceutical Chemistry", "topics": "SAR, drug design, antimicrobials, analgesics, antihypertensives, QA/QC analysis"},
-      {"slug": "pharm-pharmaceutical-tech", "code": "PHR 3201", "title": "Pharmaceutical Technology & Industrial Pharmacy", "topics": "Granulation, tableting, coating, packaging, validation, cGMP manufacturing"},
-      {"slug": "pharm-clinical-biopharm", "code": "PHR 4104", "title": "Biopharmaceutics & Clinical Pharmacy", "topics": "ADME, bioavailability, bioequivalence, TDM, hospital & clinical pharmacy practice"}
+      {
+        "slug": "pharm-inorganic-organic",
+        "code": "PHR 1101",
+        "title": "Pharmaceutical Inorganic & Organic Chemistry",
+        "topics": "Acid-base, coordination chemistry, stereochemistry, reaction mechanisms, heterocycles"
+      },
+      {
+        "slug": "pharm-anatomy-physiology",
+        "code": "PHR 1103",
+        "title": "Human Anatomy & Physiology",
+        "topics": "Cardiovascular, nervous, renal, respiratory, endocrine & GI physiology"
+      },
+      {
+        "slug": "pharm-pharmaceutics",
+        "code": "PHR 1201",
+        "title": "Physical Pharmacy & Pharmaceutics",
+        "topics": "Dosage forms, solubility, kinetics, rheology, tablets/capsules, sterile preparations"
+      },
+      {
+        "slug": "pharm-pharmacognosy",
+        "code": "PHR 2102",
+        "title": "Pharmacognosy & Natural Products",
+        "topics": "Alkaloids, glycosides, terpenoids, extraction, phytochemistry, herbal medicine"
+      },
+      {
+        "slug": "pharm-microbiology",
+        "code": "PHR 2104",
+        "title": "Pharmaceutical Microbiology",
+        "topics": "Sterilization, aseptic processing, antimicrobial assays, vaccines, GMP hygiene"
+      },
+      {
+        "slug": "pharm-pharmacology",
+        "code": "PHR 2202",
+        "title": "Pharmacology & Therapeutics",
+        "topics": "Pharmacokinetics, pharmacodynamics, autonomic/CNS/cardiovascular drugs, toxicology"
+      },
+      {
+        "slug": "pharm-medicinal-chemistry",
+        "code": "PHR 3103",
+        "title": "Medicinal & Pharmaceutical Chemistry",
+        "topics": "SAR, drug design, antimicrobials, analgesics, antihypertensives, QA/QC analysis"
+      },
+      {
+        "slug": "pharm-pharmaceutical-tech",
+        "code": "PHR 3201",
+        "title": "Pharmaceutical Technology & Industrial Pharmacy",
+        "topics": "Granulation, tableting, coating, packaging, validation, cGMP manufacturing"
+      },
+      {
+        "slug": "pharm-clinical-biopharm",
+        "code": "PHR 4104",
+        "title": "Biopharmaceutics & Clinical Pharmacy",
+        "topics": "ADME, bioavailability, bioequivalence, TDM, hospital & clinical pharmacy practice"
+      }
     ]
   },
   "biochemistry": {
@@ -280,13 +1500,48 @@
     "name": "Biochemistry & Molecular Biology",
     "category_name": "AIUB — Biochemistry",
     "courses": [
-      {"slug": "bmb-biomolecules", "code": "BMB 1101", "title": "Biomolecules & Structural Biochemistry", "topics": "Proteins, carbohydrates, lipids, nucleic acids, buffers & pH"},
-      {"slug": "bmb-enzymology", "code": "BMB 2101", "title": "Enzymology & Bioenergetics", "topics": "Enzyme kinetics (Michaelis-Menten), inhibition, allosteric regulation, ATP bioenergetics"},
-      {"slug": "bmb-metabolism", "code": "BMB 2102", "title": "Intermediary Metabolism", "topics": "Glycolysis, TCA cycle, oxidative phosphorylation, lipid & amino acid metabolism"},
-      {"slug": "bmb-cell-biology", "code": "BMB 2203", "title": "Cell Biology & Signal Transduction", "topics": "Organelles, membrane transport, cell cycle, receptors, signaling cascades"},
-      {"slug": "bmb-molecular-biology", "code": "BMB 3103", "title": "Molecular Biology & Genetics", "topics": "DNA replication, transcription, translation, gene regulation, PCR, CRISPR & cloning"},
-      {"slug": "bmb-clinical-biochem", "code": "BMB 3204", "title": "Clinical Biochemistry & Diagnostics", "topics": "Liver/renal panels, lipid profiles, diabetes markers, ELISA, spectrophotometry"},
-      {"slug": "bmb-immunology-biotech", "code": "BMB 4102", "title": "Immunology & Biotechnology", "topics": "Antibodies, vaccines, recombinant proteins, bioinformatics basics"}
+      {
+        "slug": "bmb-biomolecules",
+        "code": "BMB 1101",
+        "title": "Biomolecules & Structural Biochemistry",
+        "topics": "Proteins, carbohydrates, lipids, nucleic acids, buffers & pH"
+      },
+      {
+        "slug": "bmb-enzymology",
+        "code": "BMB 2101",
+        "title": "Enzymology & Bioenergetics",
+        "topics": "Enzyme kinetics (Michaelis-Menten), inhibition, allosteric regulation, ATP bioenergetics"
+      },
+      {
+        "slug": "bmb-metabolism",
+        "code": "BMB 2102",
+        "title": "Intermediary Metabolism",
+        "topics": "Glycolysis, TCA cycle, oxidative phosphorylation, lipid & amino acid metabolism"
+      },
+      {
+        "slug": "bmb-cell-biology",
+        "code": "BMB 2203",
+        "title": "Cell Biology & Signal Transduction",
+        "topics": "Organelles, membrane transport, cell cycle, receptors, signaling cascades"
+      },
+      {
+        "slug": "bmb-molecular-biology",
+        "code": "BMB 3103",
+        "title": "Molecular Biology & Genetics",
+        "topics": "DNA replication, transcription, translation, gene regulation, PCR, CRISPR & cloning"
+      },
+      {
+        "slug": "bmb-clinical-biochem",
+        "code": "BMB 3204",
+        "title": "Clinical Biochemistry & Diagnostics",
+        "topics": "Liver/renal panels, lipid profiles, diabetes markers, ELISA, spectrophotometry"
+      },
+      {
+        "slug": "bmb-immunology-biotech",
+        "code": "BMB 4102",
+        "title": "Immunology & Biotechnology",
+        "topics": "Antibodies, vaccines, recombinant proteins, bioinformatics basics"
+      }
     ]
   },
   "microbiology": {
@@ -294,12 +1549,42 @@
     "name": "Microbiology",
     "category_name": "AIUB — Microbiology",
     "courses": [
-      {"slug": "mic-general-microbiology", "code": "MIC 1101", "title": "General Microbiology", "topics": "Prokaryotes vs eukaryotes, microbial growth, staining, microscopy, sterilization & culture"},
-      {"slug": "mic-microbial-genetics", "code": "MIC 2102", "title": "Microbial Genetics & Physiology", "topics": "Mutations, plasmids, conjugation/transformation/transduction, operons, metabolism"},
-      {"slug": "mic-immunology", "code": "MIC 2202", "title": "Immunology", "topics": "Innate & adaptive immunity, MHC, antibodies, complement, hypersensitivity, vaccines"},
-      {"slug": "mic-virology", "code": "MIC 3101", "title": "Virology", "topics": "Viral structure, replication cycles, bacteriophages, human viral pathogens, antivirals"},
-      {"slug": "mic-medical-microbiology", "code": "MIC 3203", "title": "Medical & Diagnostic Microbiology", "topics": "Pathogenic bacteria, antimicrobial resistance (AMR), clinical lab identification"},
-      {"slug": "mic-food-industrial", "code": "MIC 4102", "title": "Food, Environmental & Industrial Microbiology", "topics": "Fermentation, probiotics, food safety (HACCP), bioremediation, water quality"}
+      {
+        "slug": "mic-general-microbiology",
+        "code": "MIC 1101",
+        "title": "General Microbiology",
+        "topics": "Prokaryotes vs eukaryotes, microbial growth, staining, microscopy, sterilization & culture"
+      },
+      {
+        "slug": "mic-microbial-genetics",
+        "code": "MIC 2102",
+        "title": "Microbial Genetics & Physiology",
+        "topics": "Mutations, plasmids, conjugation/transformation/transduction, operons, metabolism"
+      },
+      {
+        "slug": "mic-immunology",
+        "code": "MIC 2202",
+        "title": "Immunology",
+        "topics": "Innate & adaptive immunity, MHC, antibodies, complement, hypersensitivity, vaccines"
+      },
+      {
+        "slug": "mic-virology",
+        "code": "MIC 3101",
+        "title": "Virology",
+        "topics": "Viral structure, replication cycles, bacteriophages, human viral pathogens, antivirals"
+      },
+      {
+        "slug": "mic-medical-microbiology",
+        "code": "MIC 3203",
+        "title": "Medical & Diagnostic Microbiology",
+        "topics": "Pathogenic bacteria, antimicrobial resistance (AMR), clinical lab identification"
+      },
+      {
+        "slug": "mic-food-industrial",
+        "code": "MIC 4102",
+        "title": "Food, Environmental & Industrial Microbiology",
+        "topics": "Fermentation, probiotics, food safety (HACCP), bioremediation, water quality"
+      }
     ]
   }
 }

@@ -163,8 +163,18 @@ _DEPT_CHOICES = [
 ]
 
 
+def _find_dept_categories(guild: discord.Guild, base_cat_name: str) -> list[discord.CategoryChannel]:
+    """Return all categories belonging to a department (including '(Part 2)', '(Part 3)' overflow categories)."""
+    base_low = base_cat_name.lower()
+    return [
+        c
+        for c in guild.categories
+        if c.name.lower() == base_low or c.name.lower().startswith(f"{base_low} (part ")
+    ]
+
+
 class CoursePermissionPickerView(discord.ui.View):
-    """Interactive admin checklist supporting up to 50 courses per department (auto-splits into 25-item menus)."""
+    """Paginated admin checklist supporting unlimited courses per department (50 courses/page, 25/menu)."""
 
     def __init__(
         self,
@@ -173,18 +183,24 @@ class CoursePermissionPickerView(discord.ui.View):
         dept: dict[str, Any],
         admin_id: int,
         existing_slugs: set[str],
+        page: int = 0,
     ) -> None:
         super().__init__(timeout=600)
         self.cog = cog
         self.guild = guild
         self.dept = dept
         self.admin_id = admin_id
-        self.all_courses: list[dict[str, Any]] = list(dept.get("courses", []))[:50]
+        self.all_courses: list[dict[str, Any]] = list(dept.get("courses", []))
+        self.page_size = 50
+        self.total_pages = max(1, (len(self.all_courses) + self.page_size - 1) // self.page_size)
+        self.page = max(0, min(page, self.total_pages - 1))
 
-        # Split into chunks of 25 (Discord's per-select limit) so all 40+ CSE courses appear in one panel
-        chunks = [self.all_courses[i : i + 25] for i in range(0, len(self.all_courses), 25)]
+        page_start = self.page * self.page_size
+        page_courses = self.all_courses[page_start : page_start + self.page_size]
+        chunks = [page_courses[i : i + 25] for i in range(0, len(page_courses), 25)]
+
         for chunk_idx, chunk in enumerate(chunks):
-            start_n = chunk_idx * 25 + 1
+            start_n = page_start + chunk_idx * 25 + 1
             end_n = start_n + len(chunk) - 1
             options = [
                 discord.SelectOption(
@@ -197,7 +213,7 @@ class CoursePermissionPickerView(discord.ui.View):
             ]
             placeholder = (
                 f"Permit courses {start_n}–{end_n} of {len(self.all_courses)}..."
-                if len(chunks) > 1
+                if len(self.all_courses) > 25
                 else "Select which individual course sections to permit in this server..."
             )
             sel = discord.ui.Select(
@@ -209,6 +225,54 @@ class CoursePermissionPickerView(discord.ui.View):
             )
             sel.callback = self._make_callback(sel, chunk)
             self.add_item(sel)
+
+        if self.total_pages > 1:
+            prev_btn = discord.ui.Button(
+                label="◀ Prev Page",
+                style=discord.ButtonStyle.secondary,
+                disabled=(self.page == 0),
+                row=2,
+            )
+            page_btn = discord.ui.Button(
+                label=f"Page {self.page + 1} / {self.total_pages}",
+                style=discord.ButtonStyle.secondary,
+                disabled=True,
+                row=2,
+            )
+            next_btn = discord.ui.Button(
+                label="Next Page ▶",
+                style=discord.ButtonStyle.secondary,
+                disabled=(self.page >= self.total_pages - 1),
+                row=2,
+            )
+
+            async def _go_page(interaction: discord.Interaction, delta: int) -> None:
+                cats = _find_dept_categories(self.guild, self.dept["category_name"])
+                cur_slugs = {ch.name.lower() for cat in cats for ch in cat.text_channels}
+                new_view = CoursePermissionPickerView(
+                    self.cog, self.guild, self.dept, self.admin_id, cur_slugs, page=self.page + delta
+                )
+                await interaction.response.edit_message(
+                    content=(
+                        f"**Admin Section Permission Control — {self.dept['name']} (`{self.dept['faculty']}`)**\n"
+                        f"Currently active sections: **{len(cur_slugs)}** / **{len(self.all_courses)}** "
+                        f"(Showing Page **{new_view.page + 1}/{new_view.total_pages}**).\n"
+                        "Select the exact individual course sections you want to **permit** below:"
+                    ),
+                    view=new_view,
+                )
+
+            async def _on_prev(interaction: discord.Interaction) -> None:
+                await _go_page(interaction, -1)
+
+            async def _on_next(interaction: discord.Interaction) -> None:
+                await _go_page(interaction, 1)
+
+            prev_btn.callback = _on_prev
+            next_btn.callback = _on_next
+            self.add_item(prev_btn)
+            self.add_item(page_btn)
+            self.add_item(next_btn)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.admin_id:
@@ -228,29 +292,13 @@ class CoursePermissionPickerView(discord.ui.View):
             dept = self.dept
             cat_name = dept["category_name"]
             verified_role = discord.utils.find(lambda r: r.name.lower() == "verified aiub student", guild.roles)
-            category = discord.utils.find(lambda c: c.name.lower() == cat_name.lower(), guild.categories)
-
-            if selected_slugs and category is None:
-                cat_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
-                    guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False),
-                }
-                if verified_role is not None:
-                    cat_overwrites[verified_role] = discord.PermissionOverwrite(
-                        view_channel=True, send_messages=True, read_message_history=True
-                    )
-                if guild.me is not None:
-                    cat_overwrites[guild.me] = discord.PermissionOverwrite(
-                        view_channel=True, send_messages=True, embed_links=True, manage_channels=True, manage_messages=True
-                    )
-                category = await guild.create_category(
-                    name=cat_name,
-                    overwrites=cat_overwrites,
-                    reason=f"Admin permitted course sections for {dept['name']}",
-                )
 
             created, removed = 0, 0
-            if category is not None:
-                for ch in list(category.text_channels):
+            dept_cats = _find_dept_categories(guild, cat_name)
+
+            # Remove unselected courses in this chunk across any part category
+            for cat in list(dept_cats):
+                for ch in list(cat.text_channels):
                     if ch.name.lower() in chunk_slugs and ch.name.lower() not in selected_slugs:
                         try:
                             await ch.delete(reason=f"Admin revoked course section #{ch.name}")
@@ -259,26 +307,29 @@ class CoursePermissionPickerView(discord.ui.View):
                         except discord.HTTPException:
                             pass
 
-                for course in chunk:
-                    if slugify_course_name(course["slug"]) in selected_slugs:
-                        try:
-                            _, was_created = await self.cog._create_course_channel_with_hub(
-                                guild, category, dept["name"], dept["faculty"], course, verified_role
-                            )
-                            if was_created:
-                                created += 1
-                            await asyncio.sleep(0.3)
-                        except discord.HTTPException:
-                            pass
-
-                # Clean up empty category if admin revoked everything
-                if not category.channels:
+            # Create newly permitted courses (automatically overflowing to Part 2/3 if a category hits 48 channels)
+            for course in chunk:
+                if slugify_course_name(course["slug"]) in selected_slugs:
                     try:
-                        await category.delete(reason=f"Admin revoked all sections in {dept['name']}")
+                        target_cat = await self.cog._get_writable_dept_category(guild, cat_name, verified_role, course["slug"])
+                        _, was_created = await self.cog._create_course_channel_with_hub(
+                            guild, target_cat, dept["name"], dept["faculty"], course, verified_role
+                        )
+                        if was_created:
+                            created += 1
+                        await asyncio.sleep(0.3)
                     except discord.HTTPException:
                         pass
 
-            total_active = len(category.text_channels) if (category is not None and guild.get_channel(category.id)) else 0
+            # Clean up any empty categories
+            for cat in _find_dept_categories(guild, cat_name):
+                if not cat.channels:
+                    try:
+                        await cat.delete(reason=f"Admin revoked all sections in {cat.name}")
+                    except discord.HTTPException:
+                        pass
+
+            total_active = sum(len(c.text_channels) for c in _find_dept_categories(guild, cat_name))
             await interaction.followup.send(
                 f"Updated **{dept['name']}** section permissions!\n"
                 f"• Newly Created: **{created}** | Removed: **{removed}** | Total Active in Department: **{total_active}**\n"
@@ -410,6 +461,39 @@ class CoursesCog(commands.Cog):
             topics=topics,
         )
 
+    async def _get_writable_dept_category(
+        self,
+        guild: discord.Guild,
+        base_cat_name: str,
+        verified_role: discord.Role | None,
+        course_slug: str = "",
+    ) -> discord.CategoryChannel:
+        """Return existing category holding course_slug, or a department category with < 48 channels (auto Part 2/3)."""
+        cats = _find_dept_categories(guild, base_cat_name)
+        slug_low = slugify_course_name(course_slug) if course_slug else ""
+        if slug_low:
+            for cat in cats:
+                if any(c.name.lower() == slug_low for c in cat.text_channels):
+                    return cat
+        for cat in cats:
+            if len(cat.channels) < 48:
+                return cat
+
+        part_num = len(cats) + 1
+        new_name = base_cat_name if part_num == 1 else f"{base_cat_name} (Part {part_num})"
+        overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False),
+        }
+        if verified_role is not None:
+            overwrites[verified_role] = discord.PermissionOverwrite(
+                view_channel=True, send_messages=True, read_message_history=True
+            )
+        if guild.me is not None:
+            overwrites[guild.me] = discord.PermissionOverwrite(
+                view_channel=True, send_messages=True, embed_links=True, manage_channels=True, manage_messages=True
+            )
+        return await guild.create_category(name=new_name, overwrites=overwrites, reason=f"AIUB department {base_cat_name}")
+
     async def _create_course_channel_with_hub(
         self,
         guild: discord.Guild,
@@ -510,15 +594,16 @@ class CoursesCog(commands.Cog):
 
         guild = interaction.guild
         cat_name = dept["category_name"]
-        category = discord.utils.find(lambda c: c.name.lower() == cat_name.lower(), guild.categories)
+        dept_cats = _find_dept_categories(guild, cat_name)
 
         if action.value == "pick":
-            existing_slugs = {c.name.lower() for c in category.text_channels} if category is not None else set()
-            view = CoursePermissionPickerView(self, guild, dept, interaction.user.id, existing_slugs)
+            existing_slugs = {c.name.lower() for cat in dept_cats for c in cat.text_channels}
+            view = CoursePermissionPickerView(self, guild, dept, interaction.user.id, existing_slugs, page=0)
             await interaction.response.send_message(
                 f"**Admin Section Permission Control — {dept['name']} (`{dept['faculty']}`)**\n"
-                f"Currently active sections: **{len(existing_slugs)}** / **{len(dept.get('courses', []))}**.\n"
-                "Select the exact individual course sections you want to **permit** in this server below (unchecked courses will be removed):",
+                f"Currently active sections: **{len(existing_slugs)}** / **{len(dept.get('courses', []))}**"
+                + (f" (Page **1/{view.total_pages}**)" if view.total_pages > 1 else "")
+                + ".\nSelect the exact individual course sections you want to **permit** in this server below (unchecked courses will be removed):",
                 view=view,
                 ephemeral=True,
             )
@@ -527,63 +612,41 @@ class CoursesCog(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=True)
 
         if action.value == "disable":
-            if category is None:
+            if not dept_cats:
                 await interaction.followup.send(
                     f"**{dept['name']}** is not currently enabled in this server.",
                     ephemeral=True,
                 )
                 return
             removed = 0
-            for ch in list(category.channels):
+            for cat in list(dept_cats):
+                for ch in list(cat.channels):
+                    try:
+                        await ch.delete(reason=f"Admin disabled AIUB department {dept['name']}")
+                        removed += 1
+                        await asyncio.sleep(0.2)
+                    except discord.HTTPException:
+                        pass
                 try:
-                    await ch.delete(reason=f"Admin disabled AIUB department {dept['name']}")
-                    removed += 1
-                    await asyncio.sleep(0.25)
+                    await cat.delete(reason=f"Admin disabled AIUB department {dept['name']}")
                 except discord.HTTPException:
                     pass
-            try:
-                await category.delete(reason=f"Admin disabled AIUB department {dept['name']}")
-            except discord.HTTPException:
-                pass
             await interaction.followup.send(
                 f"Disabled **{dept['name']}** and removed **{removed}** course section(s) from this server.",
                 ephemeral=True,
             )
             return
 
-        # Enable department: create category + all course sections with Guided Learning Hubs
+        # Enable department: create category (+ Part 2/3 overflow if > 48 courses) & all course sections
         verified_role = discord.utils.find(lambda r: r.name.lower() == "verified aiub student", guild.roles)
-        if category is None:
-            cat_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
-                guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False),
-            }
-            if verified_role is not None:
-                cat_overwrites[verified_role] = discord.PermissionOverwrite(
-                    view_channel=True,
-                    send_messages=True,
-                    read_message_history=True,
-                )
-            if me is not None:
-                cat_overwrites[me] = discord.PermissionOverwrite(
-                    view_channel=True,
-                    send_messages=True,
-                    embed_links=True,
-                    manage_channels=True,
-                    manage_messages=True,
-                )
-            category = await guild.create_category(
-                name=cat_name,
-                overwrites=cat_overwrites,
-                reason=f"Admin enabled AIUB department {dept['name']}",
-            )
-
         created_count = 0
         total_count = 0
         for course in dept.get("courses", []):
             try:
+                target_cat = await self._get_writable_dept_category(guild, cat_name, verified_role, course["slug"])
                 _, was_created = await self._create_course_channel_with_hub(
                     guild,
-                    category,
+                    target_cat,
                     dept["name"],
                     dept["faculty"],
                     course,
@@ -592,16 +655,16 @@ class CoursesCog(commands.Cog):
                 total_count += 1
                 if was_created:
                     created_count += 1
-                await asyncio.sleep(0.35)  # Gentle pacing for Discord channel-create rate limits
+                await asyncio.sleep(0.35)
             except discord.HTTPException:
                 logger.warning("Could not create course channel %s in guild %s", course["slug"], guild.name)
 
         await interaction.followup.send(
             f"Enabled **{dept['name']}** (`{dept['faculty']}`)!\n"
-            f"• Category: **`{category.name}`**\n"
+            f"• Category: **`{cat_name}`** (auto-split into Part 2/3 if > 48 channels)\n"
             f"• Course Sections Ready: **{total_count}** (**{created_count}** newly created) — each pinned with an interactive **Guided Learning Hub**!\n"
             f"• Access: Locked behind **`Verified AIUB Student`**.\n"
-            "*(Use `/setup-courses action:Disable` anytime to remove this department, or `/course-add` to add extra elective courses!)*",
+            "*(Use `/setup-courses action:Choose Individual Course Sections` to pick specific courses, or `Disable` to remove!)*",
             ephemeral=True,
         )
 
