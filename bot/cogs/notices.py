@@ -514,26 +514,18 @@ class NoticesCog(commands.Cog):
         )
 
     @app_commands.command(
-        name="notices-test-broadcast",
-        description="[Admin] Test-broadcast the latest official AIUB notice to every server section & connected DM inbox.",
-    )
-    @app_commands.default_permissions(manage_guild=True)
-    async def notices_test_broadcast(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        servers_sent, dms_sent, title = await self.run_latest_notice_broadcast()
-        await interaction.followup.send(
-            f"Test broadcast complete for **{title}**!\n"
-            f"• Delivered to **{servers_sent}** server section(s)\n"
-            f"• Delivered to **{dms_sent}** connected user DM inbox(es)",
-            ephemeral=True,
-        )
-
-    @app_commands.command(
         name="aiub-sync",
-        description="[Admin] Crawl and refresh the bot's AIUB official website & notice knowledge base now.",
+        description="[Creator Only] Crawl and refresh the bot's AIUB official website & notice knowledge base.",
     )
-    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.default_permissions(administrator=True)
     async def aiub_sync(self, interaction: discord.Interaction) -> None:
+        owner = await self.bot.owner_notifier.resolve_owner()
+        if owner is None or interaction.user.id != owner.id:
+            await interaction.response.send_message(
+                "Only the bot creator can run `/aiub-sync`.",
+                ephemeral=True,
+            )
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
         pages_synced = await self.bot.knowledge.sync_core_pages()
         fetched = await self.bot.scraper.fetch_notices(limit=20)

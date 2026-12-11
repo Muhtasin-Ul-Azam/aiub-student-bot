@@ -44,7 +44,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 - **Creator-Only Global Nickname (`/nickname`):** Only the bot creator can change the global nickname; it automatically syncs across all servers and DMs (and seeds `DEFAULT_BOT_NICKNAME=Zoro` across cloud restarts).
 - **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with automatic failover to `gemini-3.5-flash` and `gemini-3.1-flash-lite` on `404/429/500/503`.
 
-### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`, `/voice-test`)
+### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`)
 - **Talk Live in VC:** Join any Discord Voice Channel, run `/voice-join`, and say *"Zoro, can you hear me?"* — custom `LiveVoiceReceiver` handles AEAD + Discord DAVE E2EE decryption, DAVE SSRC auto-discovery, and `0.55s` VAD.
 - **Fast Neural Speech:** Uses `edge-tts` (`en-US-AndrewNeural`, `rate="+8%"`) with pinned `davey 0.1.7` + `PyNaCl` for reliable, crisp playback.
 
@@ -73,19 +73,18 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 | `/banner` | Creative | Generate event/club banners (daily quota per student) |
 | `/notices`, `/applications` | AIUB Info | Latest official AIUB notices (with PDFs) & campus applications |
 | `/dm-notices` | AIUB Info | Toggle automatic AIUB notice alerts in your DM inbox |
-| `/setup-aiub-section`, `/notices-subscribe` | Admin | Create dedicated AIUB notice channel or subscribe a channel |
-| `/notices-test-broadcast`, `/aiub-sync` | Admin | Broadcast latest notice or refresh AIUB Knowledge Base |
-| `/voice-join`, `/voice-leave` | Voice | Join or leave your current Voice Channel |
-| `/voice-chat`, `/voice-talk`, `/voice-test` | Voice | Converse in VC or test voice audio playback |
-| `/chat-channel`, `/chat-reset` | Chat | Configure server chat channel or reset chat memory |
-| `/verify-status`, `/setup-verification` | Verification | Sync `Verified AIUB Student` role or set up server gate |
+| `/setup-aiub-section`, `/notices-subscribe` | Admin (Hidden from Students) | Create dedicated AIUB notice channel or subscribe a channel |
+| `/voice-join`, `/voice-chat`, `/voice-leave` | Voice | Join/leave VC or type-to-speak with Zoro in voice |
+| `/chat-reset` | Chat | Reset your personal chat memory with Zoro |
+| `/verify-status` | Verification | Sync your `Verified AIUB Student` role |
 | `/verify-id`, `/seat` | Exams | Link your AIUB ID privately and look up your exam seat |
-| `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` | Admin / CR | Upload, review, approve, or delete exam seat plans |
 | `/import-grades`, `/grades` | Records | Import and privately view Fernet-encrypted grades |
 | `/import-schedule`, `/schedule` | Records | Import and privately view Fernet-encrypted class routine |
 | `/delete-my-data` | Privacy | Permanently erase all your saved student records |
 | `/report-bug` | Support | Report an issue directly to the bot creator |
-| `/nickname` | Creator | Change the global wake-word nickname across all servers & DMs |
+| `/setup-verification`, `/chat-channel` | Admin (Hidden from Students) | Configure server verification gate or open chat channel |
+| `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` | Admin / CR (Hidden from Students) | Upload, review, approve, or delete exam seat plans |
+| `/nickname`, `/aiub-sync` | Creator Only (Hidden from Students) | Change Zoro's global nickname or force-sync `aiub.edu` knowledge |
 
 ---
 

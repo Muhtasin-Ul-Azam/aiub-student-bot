@@ -290,6 +290,7 @@ class ChatCog(commands.Cog):
     @app_commands.describe(
         name="Global nickname (applied to all servers, voice, and DMs). Leave empty to view, or 'reset' to clear.",
     )
+    @app_commands.default_permissions(administrator=True)
     async def nickname(
         self,
         interaction: discord.Interaction,

@@ -39,11 +39,12 @@ class HelpCog(commands.Cog):
         )
 
         embed.add_field(
-            name="AI Chat & Study Tutoring",
+            name="AI Chat, Tutoring & Creative",
             value=(
                 "• `/ask` — Ask any AIUB, academic, or general question\n"
                 "• `/tutor` — Step-by-step tutoring across all AIUB faculties\n"
                 "• `/email` — Draft a professional email to an AIUB faculty member\n"
+                "• `/banner` — Generate club or event banner graphics\n"
                 "• `/chat-reset` — Clear your short-term conversation memory"
             ),
             inline=False,
@@ -60,16 +61,15 @@ class HelpCog(commands.Cog):
         embed.add_field(
             name="Voice Chat",
             value=(
-                "• `/voice-join` / `/voice-leave` — Join or leave your voice channel\n"
-                "• `/voice-chat` — Chat and hear the bot reply aloud in VC\n"
-                "• `/voice-talk` — Upload a voice clip so the bot listens & replies in VC\n"
-                "• `/voice-test` — Run a voice audio & diagnostics test"
+                "• `/voice-join` / `/voice-leave` — Join or leave your voice channel (just call **Zoro** live!)\n"
+                "• `/voice-chat` — Type a message and hear Zoro reply aloud in VC"
             ),
             inline=False,
         )
         embed.add_field(
             name="Private Student Records & Exam Seats (Encrypted, Opt-In)",
             value=(
+                "• `/verify-status` — Sync your Verified AIUB Student role\n"
                 "• `/verify-id` — Privately link your AIUB Student ID (`XX-XXXXX-X`)\n"
                 "• `/seat` — Privately check your own official exam seat assignments\n"
                 "• `/import-grades` & `/grades` — Privately import & view your grades\n"
@@ -79,15 +79,34 @@ class HelpCog(commands.Cog):
             inline=False,
         )
         embed.add_field(
-            name="Server Admin & Support Tools",
+            name="User Manual & Support",
             value=(
-                "• `/setup-aiub-section` — Create dedicated `#aiub-notices` & `#aiub-student-chat`\n"
-                "• `/notices-subscribe` & `/chat-channel` — Configure existing channels\n"
-                "• `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` — Manage exam seat plans\n"
+                f"• **Official User Manual (PDF):** {self.bot.settings.verify_portal_base_url}/manual\n"
                 "• `/report-bug` — Notify the bot creator about any issue"
             ),
             inline=False,
         )
+
+        owner = await self.bot.owner_notifier.resolve_owner()
+        is_creator = owner is not None and interaction.user.id == owner.id
+        is_admin = isinstance(interaction.user, discord.Member) and (
+            interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild
+        )
+        if is_creator or is_admin:
+            admin_lines = [
+                "• `/setup-aiub-section` — Create dedicated `#aiub-notices` & `#aiub-student-chat`",
+                "• `/notices-subscribe` & `/chat-channel` — Configure existing channels",
+                "• `/setup-verification` — Configure automatic AIUB student verification",
+                "• `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` — Manage exam seat plans",
+            ]
+            if is_creator:
+                admin_lines.insert(0, "• `/nickname` — Set Zoro's global wake-word nickname *(Creator Only)*")
+                admin_lines.insert(1, "• `/aiub-sync` — Force refresh of `aiub.edu` Knowledge Base *(Creator Only)*")
+            embed.add_field(
+                name="Creator & Server Admin Tools",
+                value="\n".join(admin_lines),
+                inline=False,
+            )
 
         apply_aiub_branding(
             embed,

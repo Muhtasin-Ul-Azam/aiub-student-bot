@@ -145,6 +145,7 @@ class ExamSeatsCog(commands.Cog):
         name="seat-upload",
         description="[Admin/CR] Upload an official exam seat plan (PDF, XLSX, or CSV).",
     )
+    @app_commands.default_permissions(manage_guild=True)
     @app_commands.describe(
         file="Official exam seat plan file (.pdf, .xlsx, or .csv).",
         semester="Semester name (e.g., Fall 2026-27).",
@@ -239,6 +240,7 @@ class ExamSeatsCog(commands.Cog):
         name="seat-plans",
         description="[Admin/CR] List published and pending exam seat plans.",
     )
+    @app_commands.default_permissions(manage_guild=True)
     async def seat_plans(self, interaction: discord.Interaction) -> None:
         if not _is_admin_or_cr(interaction, self.bot):
             await interaction.response.send_message(
@@ -269,6 +271,7 @@ class ExamSeatsCog(commands.Cog):
         name="seat-approve",
         description="[Admin] Approve a pending exam seat plan and archive older conflicting revisions.",
     )
+    @app_commands.default_permissions(manage_guild=True)
     @app_commands.describe(plan_id="The ID of the pending seat plan from /seat-plans.")
     async def seat_approve(self, interaction: discord.Interaction, plan_id: int) -> None:
         if not _is_admin(interaction, self.bot):
@@ -293,6 +296,7 @@ class ExamSeatsCog(commands.Cog):
         name="seat-delete",
         description="[Admin] Reject or delete a seat plan and all of its assignments.",
     )
+    @app_commands.default_permissions(manage_guild=True)
     @app_commands.describe(plan_id="The ID of the seat plan to delete.")
     async def seat_delete(self, interaction: discord.Interaction, plan_id: int) -> None:
         if not _is_admin(interaction, self.bot):

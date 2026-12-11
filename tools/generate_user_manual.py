@@ -400,7 +400,6 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   <li><strong>Join Voice Channel:</strong> Join a VC and run <code>/voice-join</code>. Zoro joins your channel and starts listening automatically.</li>
   <li><strong>Speak Directly to Zoro:</strong> Say Zoro&rsquo;s nickname naturally into your mic — for example: <em>&ldquo;Zoro, can you hear me?&rdquo;</em> or <em>&ldquo;Zoro, give me a quick summary of OS deadlocks.&rdquo;</em></li>
   <li><strong>Type-to-Speak in VC:</strong> Use <code>/voice-chat prompt:...</code> if you want Zoro to reply out loud in voice without using your microphone.</li>
-  <li><strong>Voice Audio Check:</strong> Run <code>/voice-test</code> to verify you can hear Zoro clearly (make sure you are not deafened in Discord!).</li>
   <li><strong>Leave Voice Channel:</strong> Run <code>/voice-leave</code> when finished (Zoro also auto-disconnects after idle timeout).</li>
 </ul>
 
@@ -444,9 +443,8 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   <li><code>/setup-aiub-section</code> <em>(Admin)</em> — Creates a dedicated AIUB Bot category/channel in your server and subscribes it to automatic notice broadcasts.</li>
   <li><code>/notices-subscribe</code> <em>(Admin)</em> — Subscribe any existing server channel to automatic AIUB notice alerts.</li>
   <li><code>/dm-notices</code> — Opt in or out of receiving new official AIUB notices directly in your Discord DM inbox.</li>
-  <li><code>/notices-test-broadcast</code> <em>(Admin)</em> — Send the latest official AIUB notice immediately as a live test.</li>
   <li><code>/applications</code> — Search official AIUB forms, portals, and student application links (course drop, makeup exam, transcript, clearance, probation, etc.).</li>
-  <li><code>/aiub-sync</code> <em>(Admin)</em> — Refresh the official AIUB Knowledge Base from <code>aiub.edu</code>.</li>
+  <li><code>/aiub-sync</code> <em>(Creator Only)</em> — Refresh the official AIUB Knowledge Base from <code>aiub.edu</code>.</li>
 </ul>
 
 <!-- SECTION 6: PRIVATE GRADES, SCHEDULES & EXAM SEATS -->
@@ -513,16 +511,17 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     <tr><td><code>/dm-notices</code></td><td>AIUB Info</td><td>Toggle automatic AIUB notice alerts in your Discord DM inbox.</td></tr>
     <tr><td><code>/setup-aiub-section</code>, <code>/notices-subscribe</code></td><td>Admin</td><td>Set up a dedicated AIUB notice section or subscribe a server channel.</td></tr>
     <tr><td><code>/voice-join</code>, <code>/voice-leave</code></td><td>Voice</td><td>Have Zoro join or leave your current Voice Channel.</td></tr>
-    <tr><td><code>/voice-chat</code>, <code>/voice-talk</code>, <code>/voice-test</code></td><td>Voice</td><td>Speak with Zoro in VC or run a quick voice playback check.</td></tr>
-    <tr><td><code>/chat-channel</code>, <code>/chat-reset</code></td><td>Chat</td><td>Configure server chat channel or clear your conversation memory.</td></tr>
-    <tr><td><code>/verify-status</code>, <code>/setup-verification</code></td><td>Verification</td><td>Check/sync your Verified AIUB Student role or set up server verification.</td></tr>
+    <tr><td><code>/voice-chat</code></td><td>Voice</td><td>Type a message and hear Zoro reply aloud in VC.</td></tr>
+    <tr><td><code>/chat-reset</code></td><td>Chat</td><td>Clear your personal short-term conversation memory.</td></tr>
+    <tr><td><code>/verify-status</code></td><td>Verification</td><td>Check and sync your Verified AIUB Student role.</td></tr>
     <tr><td><code>/verify-id</code>, <code>/seat</code></td><td>Exams</td><td>Privately link your AIUB ID and check your personal exam seat plan.</td></tr>
-    <tr><td><code>/seat-upload</code>, <code>/seat-plans</code>, <code>/seat-approve</code>, <code>/seat-delete</code></td><td>Admin / CR</td><td>Upload, review, approve, or remove official exam seat plans.</td></tr>
     <tr><td><code>/import-grades</code>, <code>/grades</code></td><td>Records</td><td>Import and privately view your Fernet-encrypted semester grades.</td></tr>
     <tr><td><code>/import-schedule</code>, <code>/schedule</code></td><td>Records</td><td>Import and privately view your Fernet-encrypted class routine.</td></tr>
     <tr><td><code>/delete-my-data</code></td><td>Privacy</td><td>Permanently erase all of your stored grades, schedules, and ID data.</td></tr>
     <tr><td><code>/report-bug</code></td><td>Support</td><td>Send a bug report or feedback directly to the bot creator.</td></tr>
-    <tr><td><code>/nickname</code></td><td>Creator</td><td>Update the global wake-word nickname across all servers and DMs.</td></tr>
+    <tr><td><code>/setup-verification</code>, <code>/chat-channel</code></td><td>Admin</td><td>Configure server verification gate or open Zoro chat channel.</td></tr>
+    <tr><td><code>/seat-upload</code>, <code>/seat-plans</code>, <code>/seat-approve</code>, <code>/seat-delete</code></td><td>Admin / CR</td><td>Upload, review, approve, or remove official exam seat plans.</td></tr>
+    <tr><td><code>/nickname</code>, <code>/aiub-sync</code></td><td>Creator Only</td><td>Set Zoro&rsquo;s global wake-word nickname or force-sync <code>aiub.edu</code> knowledge.</td></tr>
   </tbody>
 </table>
 
