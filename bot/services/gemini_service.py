@@ -90,7 +90,10 @@ class GeminiService:
     def __init__(self, api_key: str, text_model: str, image_model: str) -> None:
         if not api_key or api_key == "your_gemini_api_key_here":
             raise ValueError("GEMINI_API_KEY must be configured in .env before starting the bot.")
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=15_000),
+        )
         self.text_model = text_model
         self.image_model = image_model
 
@@ -118,9 +121,22 @@ class GeminiService:
             except Exception as exc:
                 last_exc = exc
                 err_str = str(exc)
-                if any(
-                    tok in err_str
-                    for tok in ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "500", "INTERNAL")
+                if isinstance(exc, TimeoutError) or any(
+                    tok in err_str.lower()
+                    for tok in (
+                        "404",
+                        "not_found",
+                        "429",
+                        "resource_exhausted",
+                        "503",
+                        "unavailable",
+                        "500",
+                        "internal",
+                        "504",
+                        "deadline_exceeded",
+                        "timed out",
+                        "timeout",
+                    )
                 ):
                     continue
                 raise
@@ -281,7 +297,7 @@ class GeminiService:
         ]
         contents.append(types.Content(role="user", parts=user_parts))
 
-        is_bangla = _has_bangla(message)
+        is_bangla = _has_bangla(caption)
 
         def _call() -> str:
             cfg = types.GenerateContentConfig(

@@ -98,7 +98,7 @@ class HelpCog(commands.Cog):
             admin_lines = [
                 "• `/setup-aiub-section` — Create dedicated `#aiub-notices` & `#aiub-student-chat`",
                 "• `/notices-subscribe` & `/chat-channel` — Configure existing channels",
-                "• `/setup-verification` — Configure automatic AIUB student verification",
+                "• `/setup-verification` — Connect the `#rules` Security Gate and lock all server sections",
                 "• `/setup-courses` & `/course-add` — Enable/disable AIUB department & Guided Learning course sections",
                 "• `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` — Manage exam seat plans",
             ]
@@ -116,7 +116,7 @@ class HelpCog(commands.Cog):
             footer_text="Never asks for AIUB Portal passwords • Personal records are never sent to AI",
             show_thumbnail=True,
         )
-        await interaction.response.send_message(embed=embed, ephemeral=False)
+        await interaction.response.send_message(embed=embed, ephemeral=(is_creator or is_admin))
 
 
 async def setup(bot: AIUBStudentBot) -> None:

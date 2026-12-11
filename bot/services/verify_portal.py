@@ -53,12 +53,15 @@ def delete_blob_files(*paths: str | None) -> None:
 
 
 def pick_general_chat_channel(guild: discord.Guild) -> discord.TextChannel | None:
-    """Find a server's general chat channel (never #verify) where the bot can send messages."""
+    """Find a server's general chat channel (never #rules, #verify, staff, or notices) where the bot can send."""
     me = guild.me
+    rules_ch_id = getattr(getattr(guild, "rules_channel", None), "id", None)
+    blocked_keywords = ("verify", "rule", "moderator", "mod-only", "admin-only", "staff-only", "aiub-notice", "announcement")
     writable = [
         ch
         for ch in guild.text_channels
-        if ch.name.lower() != "verify"
+        if (rules_ch_id is None or getattr(ch, "id", None) != rules_ch_id)
+        and not any(k in ch.name.lower() for k in blocked_keywords)
         and (me is None or ch.permissions_for(me).send_messages)
     ]
     if not writable:

@@ -667,3 +667,36 @@ async def test_rules_security_gate_helpers_and_view() -> None:
     assert "I Verified — Unlock Server" in labels
     assert "Verify AIUB Student ID" in labels
 
+
+@pytest.mark.asyncio
+async def test_chat_from_audio_no_nameerror_and_general_channel_skips_rules() -> None:
+    from types import SimpleNamespace
+    from bot.services.gemini_service import GeminiService
+    from bot.services.verify_portal import pick_general_chat_channel
+
+    svc = GeminiService.__new__(GeminiService)
+    svc.text_model = "gemini-3.5-flash-lite"
+    svc.image_model = "imagen-3.0-generate-002"
+    seen = {}
+
+    def _fake_gen(contents, cfg, *, prefer_bangla_model=False):
+        seen["prefer_bangla"] = prefer_bangla_model
+        return "Heard you loud and clear!"
+
+    svc._generate_text_sync = _fake_gen
+    reply = await svc.chat_from_audio(b"RIFF\x00\x00", "audio/wav", caption="কেমন আছো?")
+    assert reply == "Heard you loud and clear!"
+    assert seen["prefer_bangla"] is True
+
+    def _ch(name: str, cid: int):
+        return SimpleNamespace(id=cid, name=name, permissions_for=lambda me: SimpleNamespace(send_messages=True))
+
+    g = SimpleNamespace(
+        me=object(),
+        rules_channel=_ch("rules", 1),
+        text_channels=[_ch("rules", 1), _ch("welcome-and-rules", 2), _ch("moderator-only", 3), _ch("aiub-student-chat", 4)],
+        system_channel=None,
+    )
+    assert pick_general_chat_channel(g).name == "aiub-student-chat"
+
+
