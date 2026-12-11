@@ -42,7 +42,7 @@ _BASE_PERSONALITY = (
 )
 
 
-_TEXT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash")
+_TEXT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
 
 
 class GeminiService:
@@ -56,7 +56,7 @@ class GeminiService:
         self.image_model = image_model
 
     def _generate_text_sync(self, contents: object, config: types.GenerateContentConfig) -> str:
-        """Call generate_content with automatic fallback if the configured model returns 404/429."""
+        """Call generate_content with automatic fallback on 404/429/500/503 transient or model errors."""
         candidates = [self.text_model, *(m for m in _TEXT_FALLBACK_MODELS if m != self.text_model)]
         last_exc: Exception | None = None
         for model_id in candidates:
@@ -70,7 +70,10 @@ class GeminiService:
             except Exception as exc:
                 last_exc = exc
                 err_str = str(exc)
-                if "404" in err_str or "NOT_FOUND" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                if any(
+                    tok in err_str
+                    for tok in ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "500", "INTERNAL")
+                ):
                     continue
                 raise
         assert last_exc is not None
