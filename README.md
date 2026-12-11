@@ -166,10 +166,12 @@ Copy-Item .env.example .env
 python run.py
 ```
 
-Run the automated test suite:
+Run the automated test suite and full subsystem benchmark:
 ```powershell
 pytest -v
+python tools/benchmark_bot.py --base-url https://aiub-student-bot-1sbv.onrender.com
 ```
+Latest measured numbers (cloud portal, Gemini AI, voice E2E, privacy gate, AIUB scraper, crypto, SQLite): [`docs/BENCHMARK_RESULTS.md`](docs/BENCHMARK_RESULTS.md).
 
 ---
 
