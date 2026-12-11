@@ -723,7 +723,7 @@ class NoticesCog(commands.Cog):
                 value=f"[Read full article on aiub.edu]({item['url']})",
                 inline=False,
             )
-        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored every 10 min", show_thumbnail=True)
+        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored every 60s", show_thumbnail=True)
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="notices", description="View the latest official notices from AIUB.")
