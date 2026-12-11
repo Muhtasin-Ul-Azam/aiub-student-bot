@@ -111,8 +111,9 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         aiub_portal_url=os.getenv("AIUB_PORTAL_URL", "https://portal.aiub.edu").strip() or "https://portal.aiub.edu",
         notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=10, minimum=5),
         verify_portal_enabled=os.getenv("VERIFY_PORTAL_ENABLED", "true").strip().lower() in ("1", "true", "yes"),
-        verify_portal_host=os.getenv("VERIFY_PORTAL_HOST", "127.0.0.1").strip() or "127.0.0.1",
-        verify_portal_port=_parse_int(os.getenv("VERIFY_PORTAL_PORT"), default=8088, minimum=1024),
+        verify_portal_host=os.getenv("VERIFY_PORTAL_HOST", "0.0.0.0" if os.getenv("PORT") else "127.0.0.1").strip()
+        or "127.0.0.1",
+        verify_portal_port=_parse_int(os.getenv("PORT") or os.getenv("VERIFY_PORTAL_PORT"), default=8088, minimum=1),
         verify_portal_base_url=os.getenv("VERIFY_PORTAL_BASE_URL", "http://127.0.0.1:8088").strip().rstrip("/")
         or "http://127.0.0.1:8088",
         discord_client_id=os.getenv("DISCORD_CLIENT_ID", "").strip(),
