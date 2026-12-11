@@ -132,7 +132,8 @@ class NoticesCog(commands.Cog):
         self.bot = bot
         self._applications: list[dict[str, Any]] = self._load_applications()
         self._startup_test_ran = False
-        self.poll_notices.change_interval(minutes=bot.settings.notice_poll_interval_minutes)
+        poll_seconds = max(30, int(os.getenv("NOTICE_POLL_INTERVAL_SECONDS", "60") or "60"))
+        self.poll_notices.change_interval(seconds=poll_seconds)
 
     def _load_applications(self) -> list[dict[str, Any]]:
         path = self.bot.settings.applications_path
