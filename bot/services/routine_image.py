@@ -1,29 +1,40 @@
-"""High-resolution PNG Weekly Class Routine image generator for AIUB Student Bot (Zoro).
+"""Academic Class Routine (Laser Print Edition) PNG generator for AIUB Student Bot (Zoro).
 
-Renders a crisp, print-ready AIUB-branded timetable PNG entirely in memory (no temp files).
+Renders a crisp, print-ready A4-style Weekly Timetable Matrix + Course & Classroom Directory
+in high resolution entirely in memory (no temp files).
 """
 
 from __future__ import annotations
 
-import hashlib
+import datetime as dt
 import io
+import re
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from bot.branding import AIUB_LOGO_PATH
+_DAY_ORDER = {
+    "sunday": 0,
+    "monday": 1,
+    "tuesday": 2,
+    "wednesday": 3,
+    "thursday": 4,
+    "friday": 5,
+    "saturday": 6,
+}
 
-_ACCENT_PALETTE = (
-    (0, 82, 165),    # AIUB Blue
-    (14, 116, 144),  # Teal
-    (79, 70, 229),   # Indigo
-    (21, 128, 61),   # Emerald
-    (180, 83, 9),    # Amber
-    (157, 23, 77),   # Rose
-    (109, 40, 217),  # Violet
-    (3, 105, 161),   # Sky
-)
+_DAY_SHORT = {
+    "Sunday": "Sun",
+    "Monday": "Mon",
+    "Tuesday": "Tue",
+    "Wednesday": "Wed",
+    "Thursday": "Thu",
+    "Friday": "Fri",
+    "Saturday": "Sat",
+}
+
+_TIME_TOKEN_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
 
 _FONT_BOLD_CANDIDATES = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -51,23 +62,74 @@ def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageF
     return ImageFont.load_default()
 
 
-def _course_accent(course_name: str) -> tuple[int, int, int]:
-    digest = hashlib.sha256((course_name or "course").strip().lower().encode("utf-8")).digest()
-    return _ACCENT_PALETTE[digest[0] % len(_ACCENT_PALETTE)]
+def _parse_start_minutes(time_str: str) -> int:
+    matches = list(_TIME_TOKEN_RE.finditer(time_str or ""))
+    if not matches:
+        return 9999
+    m = matches[0]
+    hour = int(m.group(1))
+    minute = int(m.group(2) or "0")
+    ampm = (m.group(3) or "").lower()
+    if not ampm and len(matches) >= 2:
+        ampm = (matches[1].group(3) or "").lower()
+    if ampm == "pm" and hour < 12:
+        hour += 12
+    elif ampm == "am" and hour == 12:
+        hour = 0
+    return hour * 60 + minute
 
 
-def _truncate_text(draw: ImageDraw.ImageDraw, text: str, font: Any, max_width: int) -> str:
+def _detect_session_type(cls: dict[str, Any]) -> str:
+    explicit = (cls.get("type") or "").strip()
+    if explicit:
+        return explicit
+    course = (cls.get("course") or "").lower()
+    room = (cls.get("room") or "").lower()
+    if "lab" in course or "lab" in room or room.startswith("ds02") or room.startswith("de01") or room.startswith("dn02"):
+        return "Lab"
+    return "Theory"
+
+
+def _split_time_for_axis(time_str: str) -> tuple[str, str]:
+    """Turn '08:00 AM - 09:30 AM' into ('08:00 AM', 'to 09:30 AM')."""
+    cleaned = (time_str or "TBA").strip()
+    parts = re.split(r"\s*[-–—]\s*|\s+to\s+", cleaned, maxsplit=1, flags=re.IGNORECASE)
+    if len(parts) == 2:
+        return parts[0].strip(), f"to {parts[1].strip()}"
+    return cleaned, ""
+
+
+def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: Any, max_width: int, max_lines: int = 2) -> list[str]:
+    words = (text or "").split()
+    if not words:
+        return [""]
+    lines: list[str] = []
+    cur = words[0]
+    for w in words[1:]:
+        test = f"{cur} {w}"
+        if draw.textlength(test, font=font) <= max_width:
+            cur = test
+        else:
+            lines.append(cur)
+            cur = w
+            if len(lines) == max_lines - 1:
+                break
+    remaining_idx = sum(len(l.split()) for l in lines)
+    tail = " ".join(words[remaining_idx:])
+    if tail:
+        while draw.textlength(tail, font=font) > max_width and len(tail) > 4:
+            tail = tail[:-4].rstrip() + "..."
+        lines.append(tail)
+    return lines[:max_lines]
+
+
+def _truncate(draw: ImageDraw.ImageDraw, text: str, font: Any, max_width: int) -> str:
     if draw.textlength(text, font=font) <= max_width:
         return text
-    ellipsis = "..."
-    lo, hi = 0, len(text)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if draw.textlength(text[:mid] + ellipsis, font=font) <= max_width:
-            lo = mid
-        else:
-            hi = mid - 1
-    return text[:lo] + ellipsis
+    s = text
+    while len(s) > 3 and draw.textlength(s + "...", font=font) > max_width:
+        s = s[:-1]
+    return s.rstrip() + "..."
 
 
 def render_routine_png(
@@ -76,190 +138,354 @@ def render_routine_png(
     semester: str = "Current Semester",
     student_name: str = "AIUB Student",
 ) -> bytes:
-    """Render a high-resolution AIUB Weekly Class Routine PNG and return its raw bytes."""
-    width = 1440
-    pad_x = 48
-    header_h = 150
-    day_header_h = 46
-    card_h = 74
-    card_gap = 12
-    day_gap = 24
-    footer_h = 56
+    """Render an Academic Class Routine (Weekly Timetable Matrix + Course & Classroom Directory) PNG."""
+    # Flatten all sessions
+    all_sessions: list[dict[str, Any]] = []
+    for day_name, items in grouped_days:
+        for cls in items:
+            entry = dict(cls)
+            entry["day"] = day_name
+            entry["session_type"] = _detect_session_type(entry)
+            all_sessions.append(entry)
 
-    # Compute exact dynamic canvas height
-    content_h = 32
-    if not grouped_days:
-        content_h += 140
+    # Determine teaching-cycle day columns (at least Sunday..Wednesday if empty, else cover min..max day or used days)
+    used_days = sorted(
+        {s["day"] for s in all_sessions},
+        key=lambda d: _DAY_ORDER.get(d.lower(), 99),
+    )
+    if not used_days:
+        day_cols = ["Sunday", "Monday", "Tuesday", "Wednesday"]
     else:
-        for _, items in grouped_days:
-            content_h += day_header_h + 12 + len(items) * (card_h + card_gap) + day_gap
+        # Include continuous Sunday..Wednesday core if student uses standard AIUB Sun-Wed/Thu days
+        min_idx = min(_DAY_ORDER.get(d.lower(), 0) for d in used_days)
+        max_idx = max(_DAY_ORDER.get(d.lower(), 3) for d in used_days)
+        idx_to_name = {0: "Sunday", 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday"}
+        if max_idx <= 4 and min_idx == 0:
+            day_cols = [idx_to_name[i] for i in range(0, max(3, max_idx) + 1)]
+        else:
+            day_cols = used_days
 
-    height = max(560, header_h + content_h + footer_h)
+    # Group sessions into chronological time-slot rows (merge slots with identical start minute if close)
+    slot_groups: dict[int, list[dict[str, Any]]] = {}
+    for s in all_sessions:
+        start_m = _parse_start_minutes(s.get("time", ""))
+        slot_groups.setdefault(start_m, []).append(s)
 
-    img = Image.new("RGB", (width, height), (241, 245, 249))  # Slate-100 background
-    draw = ImageDraw.Draw(img)
+    sorted_start_keys = sorted(slot_groups.keys())
+    time_rows: list[tuple[str, dict[str, list[dict[str, Any]]]]] = []
+    for start_m in sorted_start_keys:
+        sess_list = slot_groups[start_m]
+        unique_times = list(dict.fromkeys((s.get("time") or "TBA").strip() for s in sess_list))
+        if len(unique_times) == 1:
+            row_label = unique_times[0]
+        else:
+            # e.g., 12:40 PM - 2:40 PM and 12:40 PM - 3:00 PM -> "12:40 PM to 2:40 / 3:00 PM"
+            first_start, _ = _split_time_for_axis(unique_times[0])
+            ends = [(_split_time_for_axis(t)[1].removeprefix("to ").strip() or t) for t in unique_times]
+            row_label = f"{first_start} to {' / '.join(ends[:2])}"
+        by_day: dict[str, list[dict[str, Any]]] = {}
+        for s in sess_list:
+            by_day.setdefault(s["day"], []).append(s)
+        time_rows.append((row_label, by_day))
+
+    # Build Course & Classroom Directory rows
+    dir_map: dict[str, dict[str, Any]] = {}
+    for s in all_sessions:
+        base_course = (s.get("course") or "Course").strip()
+        key = base_course.lower()
+        rec = dir_map.setdefault(
+            key,
+            {
+                "course": base_course,
+                "types": [],
+                "section": (s.get("section") or "-").strip() or "-",
+                "sessions": [],
+                "rooms": [],
+            },
+        )
+        stype = s["session_type"]
+        if stype not in rec["types"]:
+            rec["types"].append(stype)
+        if rec["section"] == "-" and s.get("section"):
+            rec["section"] = s["section"].strip()
+        rec["sessions"].append((s["day"], (s.get("time") or "TBA").strip(), stype))
+        room_val = (s.get("room") or "TBA").strip()
+        if (room_val, stype) not in rec["rooms"]:
+            rec["rooms"].append((room_val, stype))
+
+    directory_rows = list(dir_map.values())
+
+    # Canvas geometry (A4 crisp portrait print look)
+    width = 1654
+    margin_x = 84
+    table_w = width - 2 * margin_x
+    header_top = 64
 
     # Fonts
-    f_title = _load_font(36, bold=True)
-    f_sub = _load_font(19, bold=False)
-    f_badge = _load_font(17, bold=True)
-    f_day = _load_font(22, bold=True)
-    f_course = _load_font(21, bold=True)
-    f_meta = _load_font(17, bold=False)
-    f_time = _load_font(18, bold=True)
-    f_footer = _load_font(15, bold=False)
+    f_h1 = _load_font(44, bold=True)
+    f_sub = _load_font(20, bold=False)
+    f_pill = _load_font(17, bold=True)
+    f_sec_title = _load_font(22, bold=True)
+    f_sec_right = _load_font(16, bold=True)
+    f_th = _load_font(18, bold=True)
+    f_time_b = _load_font(18, bold=True)
+    f_time_s = _load_font(16, bold=False)
+    f_cell_course = _load_font(19, bold=True)
+    f_cell_tag = _load_font(14, bold=True)
+    f_cell_time = _load_font(15, bold=True)
+    f_dir_course = _load_font(18, bold=True)
+    f_dir_txt = _load_font(17, bold=False)
+    f_dir_sec = _load_font(17, bold=True)
+    f_footer = _load_font(16, bold=True)
 
-    # Top Header Banner (AIUB Deep Navy -> Blue vertical gradient)
-    for y in range(header_h):
-        ratio = y / max(header_h - 1, 1)
-        r = int(7 + (0 - 7) * ratio)
-        g = int(28 + (82 - 28) * ratio)
-        b = int(68 + (165 - 68) * ratio)
-        draw.line([(0, y), (width, y)], fill=(r, g, b))
+    # Dynamic height calculation
+    matrix_header_h = 54
+    row_h = 152
+    matrix_h = matrix_header_h + max(1, len(time_rows)) * row_h
 
-    # Official AIUB logo circle in header
-    text_x = pad_x
-    if AIUB_LOGO_PATH.exists():
-        try:
-            logo = Image.open(AIUB_LOGO_PATH).convert("RGBA").resize((86, 86), Image.Resampling.LANCZOS)
-            circle_bg = Image.new("RGBA", (96, 96), (255, 255, 255, 0))
-            cdraw = ImageDraw.Draw(circle_bg)
-            cdraw.ellipse((0, 0, 95, 95), fill=(255, 255, 255, 255))
-            circle_bg.paste(logo, (5, 5), logo)
-            img.paste(circle_bg, (pad_x, 27), circle_bg)
-            text_x = pad_x + 116
-        except Exception:
-            pass
+    dir_header_h = 48
+    dir_row_heights: list[int] = []
+    for drow in directory_rows:
+        unique_rooms = list(dict.fromkeys(r for r, _ in drow["rooms"]))
+        dir_row_heights.append(88 if len(unique_rooms) >= 2 else 66)
+    dir_h = dir_header_h + (sum(dir_row_heights) if dir_row_heights else 70)
 
-    total_classes = sum(len(items) for _, items in grouped_days)
-    draw.text((text_x, 30), "WEEKLY CLASS ROUTINE", fill=(255, 255, 255), font=f_title)
-    subtitle = f"{semester}  •  {student_name}  •  American International University-Bangladesh"
+    top_block_h = 205
+    mid_gap = 68
+    bottom_footer_h = 120
+    height = max(2100, top_block_h + matrix_h + mid_gap + dir_h + bottom_footer_h)
+
+    # Colors (Monochrome Laser Print Edition)
+    WHITE = (255, 255, 255)
+    BLACK = (15, 15, 15)
+    DARK_GRAY = (55, 65, 81)
+    MUTED_GRAY = (115, 115, 115)
+    LIGHT_BG = (243, 244, 246)
+    BORDER_LIGHT = (180, 180, 180)
+
+    img = Image.new("RGB", (width, height), WHITE)
+    draw = ImageDraw.Draw(img)
+
+    # ---- TOP HEADER ----
+    draw.text((margin_x, header_top), "ACADEMIC CLASS ROUTINE", fill=BLACK, font=f_h1)
+    day_span = f"{day_cols[0]} through {day_cols[-1]}" if len(day_cols) > 1 else day_cols[0]
+    subtitle = f"Weekly Class Timetable  •  {day_span} Academic Sessions  •  {semester}"
     draw.text(
-        (text_x, 80),
-        _truncate_text(draw, subtitle, f_sub, width - text_x - 240),
-        fill=(219, 234, 254),
+        (margin_x, header_top + 54),
+        _truncate(draw, subtitle, f_sub, table_w - 520),
+        fill=DARK_GRAY,
         font=f_sub,
     )
 
-    # Summary pill on top-right
-    pill_text = f"{total_classes} Class{'es' if total_classes != 1 else ''} / {len(grouped_days)} Day{'s' if len(grouped_days) != 1 else ''}"
-    pill_w = int(draw.textlength(pill_text, font=f_badge)) + 36
-    pill_x = width - pad_x - pill_w
-    draw.rounded_rectangle((pill_x, 52, width - pad_x, 94), radius=21, fill=(255, 255, 255, 40), outline=(147, 197, 253), width=2)
-    draw.text((pill_x + 18, 63), pill_text, fill=(255, 255, 255), font=f_badge)
+    # Top-right badges: [ROUTINE MASTER]  [N COURSES • M SESSIONS]
+    stats_txt = f"{len(directory_rows)} COURSES  •  {len(all_sessions)} SESSIONS"
+    stats_w = int(draw.textlength(stats_txt, font=f_pill)) + 34
+    master_txt = "ROUTINE MASTER"
+    master_w = int(draw.textlength(master_txt, font=f_pill)) + 34
 
-    # Render each day section
-    cursor_y = header_h + 28
-    card_w = width - 2 * pad_x
+    bx2 = width - margin_x
+    bx1 = bx2 - stats_w
+    by1, by2 = header_top + 38, header_top + 78
+    draw.rounded_rectangle((bx1, by1, bx2, by2), radius=5, fill=WHITE, outline=BLACK, width=2)
+    draw.text((bx1 + 17, by1 + 10), stats_txt, fill=BLACK, font=f_pill)
 
-    if not grouped_days:
-        draw.rounded_rectangle(
-            (pad_x, cursor_y, width - pad_x, cursor_y + 110),
-            radius=14,
-            fill=(255, 255, 255),
-            outline=(203, 213, 225),
-            width=2,
-        )
-        draw.text(
-            (pad_x + 28, cursor_y + 42),
-            "No classes scheduled yet. Use /routine to add your weekly courses!",
-            fill=(71, 85, 105),
-            font=f_course,
-        )
+    mx2 = bx1 - 14
+    mx1 = mx2 - master_w
+    draw.rounded_rectangle((mx1, by1, mx2, by2), radius=5, fill=BLACK)
+    draw.text((mx1 + 17, by1 + 10), master_txt, fill=WHITE, font=f_pill)
+
+    # Thick top divider line
+    y = header_top + 100
+    draw.line([(margin_x, y), (width - margin_x, y)], fill=BLACK, width=4)
+
+    # ---- SECTION 1: WEEKLY TIMETABLE MATRIX ----
+    y += 22
+    draw.text((margin_x, y), "WEEKLY TIMETABLE MATRIX", fill=BLACK, font=f_sec_title)
+    cycle_txt = f"{len(day_cols)}-DAY TEACHING CYCLE"
+    cw = int(draw.textlength(cycle_txt, font=f_sec_right))
+    draw.text((width - margin_x - cw, y + 5), cycle_txt, fill=DARK_GRAY, font=f_sec_right)
+    y += 34
+    draw.line([(margin_x, y), (width - margin_x, y)], fill=BLACK, width=2)
+    y += 14
+
+    time_col_w = 215
+    day_col_w = (table_w - time_col_w) // len(day_cols)
+    col_xs = [margin_x, margin_x + time_col_w]
+    for i in range(1, len(day_cols)):
+        col_xs.append(col_xs[-1] + day_col_w)
+    col_xs.append(width - margin_x)
+
+    # Matrix Header Row
+    draw.rectangle((margin_x, y, width - margin_x, y + matrix_header_h), fill=BLACK)
+    headers = ["TIME SLOT", *[d.upper() for d in day_cols]]
+    for i, htxt in enumerate(headers):
+        cx1, cx2 = col_xs[i], col_xs[i + 1]
+        tw = int(draw.textlength(htxt, font=f_th))
+        draw.text((cx1 + (cx2 - cx1 - tw) // 2, y + 16), htxt, fill=WHITE, font=f_th)
+
+    y_cursor = y + matrix_header_h
+
+    if not time_rows:
+        draw.rectangle((margin_x, y_cursor, width - margin_x, y_cursor + row_h), fill=WHITE, outline=BLACK, width=2)
+        empty_msg = "No classes added yet — click Add Course to build your weekly routine."
+        tw = int(draw.textlength(empty_msg, font=f_cell_course))
+        draw.text((margin_x + (table_w - tw) // 2, y_cursor + 60), empty_msg, fill=MUTED_GRAY, font=f_cell_course)
+        y_cursor += row_h
     else:
-        for day_label, items in grouped_days:
-            # Day Header Strip
-            draw.rounded_rectangle(
-                (pad_x, cursor_y, width - pad_x, cursor_y + day_header_h),
-                radius=10,
-                fill=(15, 45, 102),
-            )
-            draw.text((pad_x + 20, cursor_y + 10), day_label.upper(), fill=(255, 255, 255), font=f_day)
-            cnt_txt = f"{len(items)} slot{'s' if len(items) != 1 else ''}"
-            cnt_w = int(draw.textlength(cnt_txt, font=f_meta))
-            draw.text((width - pad_x - cnt_w - 20, cursor_y + 13), cnt_txt, fill=(191, 219, 254), font=f_meta)
-            cursor_y += day_header_h + 12
+        for row_label, by_day in time_rows:
+            r_y1, r_y2 = y_cursor, y_cursor + row_h
+            # Time slot cell (light gray)
+            draw.rectangle((col_xs[0], r_y1, col_xs[1], r_y2), fill=LIGHT_BG, outline=BLACK, width=2)
+            t1, t2 = _split_time_for_axis(row_label)
+            t1w = int(draw.textlength(t1, font=f_time_b))
+            draw.text((col_xs[0] + (time_col_w - t1w) // 2, r_y1 + (46 if t2 else 62)), t1, fill=BLACK, font=f_time_b)
+            if t2:
+                t2_disp = _truncate(draw, t2, f_time_s, time_col_w - 18)
+                t2w = int(draw.textlength(t2_disp, font=f_time_s))
+                draw.text((col_xs[0] + (time_col_w - t2w) // 2, r_y1 + 76), t2_disp, fill=DARK_GRAY, font=f_time_s)
 
-            for cls in items:
-                course = cls.get("course") or "Course"
-                section = (cls.get("section") or "").strip()
-                time_txt = (cls.get("time") or "TBA").strip()
-                room = (cls.get("room") or "TBA").strip()
-                accent = _course_accent(course)
+            # Day cells
+            for di, day_name in enumerate(day_cols):
+                cx1, cx2 = col_xs[di + 1], col_xs[di + 2]
+                draw.rectangle((cx1, r_y1, cx2, r_y2), fill=WHITE, outline=BLACK, width=2)
+                entries = by_day.get(day_name, [])
+                if not entries:
+                    dash = "—"
+                    dw = int(draw.textlength(dash, font=f_h1))
+                    draw.text((cx1 + (cx2 - cx1 - dw) // 2, r_y1 + 52), dash, fill=BORDER_LIGHT, font=f_h1)
+                    continue
 
-                # Card body
-                draw.rounded_rectangle(
-                    (pad_x, cursor_y, width - pad_x, cursor_y + card_h),
-                    radius=12,
-                    fill=(255, 255, 255),
-                    outline=(203, 213, 225),
-                    width=2,
-                )
-                # Left color accent bar
-                draw.rounded_rectangle(
-                    (pad_x, cursor_y, pad_x + 12, cursor_y + card_h),
-                    radius=6,
-                    fill=accent,
-                )
+                # Inner crisp bordered card
+                cls = entries[0]
+                pad = 10
+                ix1, iy1, ix2, iy2 = cx1 + pad, r_y1 + pad, cx2 - pad, r_y2 - pad
+                draw.rounded_rectangle((ix1, iy1, ix2, iy2), radius=4, fill=WHITE, outline=BLACK, width=2)
 
-                # Time pill
-                time_box_x = pad_x + 28
-                time_box_w = 270
-                draw.rounded_rectangle(
-                    (time_box_x, cursor_y + 15, time_box_x + time_box_w, cursor_y + card_h - 15),
-                    radius=8,
-                    fill=(239, 246, 255),
-                    outline=(191, 219, 254),
-                    width=1,
-                )
-                t_disp = _truncate_text(draw, time_txt, f_time, time_box_w - 20)
-                t_w = int(draw.textlength(t_disp, font=f_time))
-                draw.text(
-                    (time_box_x + (time_box_w - t_w) // 2, cursor_y + 26),
-                    t_disp,
-                    fill=(30, 58, 138),
-                    font=f_time,
-                )
+                inner_w = ix2 - ix1 - 22
+                course_lines = _wrap_text(draw, cls.get("course") or "Course", f_cell_course, inner_w, max_lines=2)
+                ty = iy1 + 10
+                for line in course_lines:
+                    draw.text((ix1 + 11, ty), line, fill=BLACK, font=f_cell_course)
+                    ty += 23
 
-                # Course Title (+ Section)
-                course_x = time_box_x + time_box_w + 26
-                room_box_w = 250
-                max_course_w = card_w - (course_x - pad_x) - room_box_w - 36
-                course_label = f"{course}  [{section}]" if section else course
-                draw.text(
-                    (course_x, cursor_y + 24),
-                    _truncate_text(draw, course_label, f_course, max_course_w),
-                    fill=(15, 23, 42),
-                    font=f_course,
-                )
+                # Middle badges row: [THEORY • SEC H]   [3105]
+                badge_y = iy1 + 60
+                sec_val = (cls.get("section") or "").strip()
+                stype_up = cls["session_type"].upper()
+                tag_txt = f"{stype_up} • SEC {sec_val}" if sec_val else stype_up
+                room_txt = (cls.get("room") or "TBA").strip()
 
-                # Room Badge on right
-                room_x = width - pad_x - room_box_w - 18
-                draw.rounded_rectangle(
-                    (room_x, cursor_y + 17, width - pad_x - 18, cursor_y + card_h - 17),
-                    radius=8,
-                    fill=(248, 250, 252),
-                    outline=(203, 213, 225),
-                    width=1,
-                )
-                room_label = _truncate_text(draw, f"Room: {room}", f_meta, room_box_w - 20)
-                r_w = int(draw.textlength(room_label, font=f_meta))
-                draw.text(
-                    (room_x + (room_box_w - r_w) // 2, cursor_y + 27),
-                    room_label,
-                    fill=(51, 65, 85),
-                    font=f_meta,
-                )
+                room_w = max(68, int(draw.textlength(room_txt, font=f_cell_tag)) + 20)
+                room_x2 = ix2 - 10
+                room_x1 = room_x2 - room_w
+                draw.rounded_rectangle((room_x1, badge_y, room_x2, badge_y + 28), radius=4, fill=BLACK)
+                rw_txt = int(draw.textlength(room_txt, font=f_cell_tag))
+                draw.text((room_x1 + (room_w - rw_txt) // 2, badge_y + 6), room_txt, fill=WHITE, font=f_cell_tag)
 
-                cursor_y += card_h + card_gap
+                tag_max_w = max(70, room_x1 - (ix1 + 11) - 8)
+                tag_disp = _truncate(draw, tag_txt, f_cell_tag, tag_max_w - 14)
+                tag_w = min(tag_max_w, int(draw.textlength(tag_disp, font=f_cell_tag)) + 16)
+                draw.rounded_rectangle((ix1 + 11, badge_y, ix1 + 11 + tag_w, badge_y + 28), radius=4, fill=WHITE, outline=BLACK, width=2)
+                draw.text((ix1 + 19, badge_y + 6), tag_disp, fill=BLACK, font=f_cell_tag)
 
-            cursor_y += day_gap - card_gap
+                # Bottom time text
+                exact_time = _truncate(draw, (cls.get("time") or "TBA").replace("-", "–"), f_cell_time, inner_w)
+                draw.text((ix1 + 11, iy2 - 26), exact_time, fill=DARK_GRAY, font=f_cell_time)
 
-    # Footer
-    footer_y = height - footer_h + 16
-    draw.line([(pad_x, footer_y - 10), (width - pad_x, footer_y - 10)], fill=(203, 213, 225), width=1)
-    footer_text = "Generated by AIUB Student Bot (Zoro)  •  Private Weekly Routine"
-    draw.text((pad_x, footer_y), footer_text, fill=(100, 116, 139), font=f_footer)
+            y_cursor += row_h
+
+    # Outer crisp border around matrix
+    draw.rectangle((margin_x, y, width - margin_x, y_cursor), outline=BLACK, width=3)
+
+    # ---- SECTION 2: COURSE & CLASSROOM DIRECTORY ----
+    y_dir = y_cursor + 34
+    draw.text((margin_x, y_dir), "COURSE & CLASSROOM DIRECTORY", fill=BLACK, font=f_sec_title)
+    key_txt = "CLASSROOM, TIMING & SECTION KEY"
+    kw = int(draw.textlength(key_txt, font=f_sec_right))
+    draw.text((width - margin_x - kw, y_dir + 5), key_txt, fill=DARK_GRAY, font=f_sec_right)
+    y_dir += 34
+    draw.line([(margin_x, y_dir), (width - margin_x, y_dir)], fill=BLACK, width=2)
+    y_dir += 14
+
+    # 5 columns: COURSE TITLE | TYPE | SEC | CLASS TIMINGS & DAYS | ROOM NO.
+    d_widths = [540, 170, 95, 455, table_w - (540 + 170 + 95 + 455)]
+    d_xs = [margin_x]
+    for w in d_widths:
+        d_xs.append(d_xs[-1] + w)
+
+    draw.rectangle((margin_x, y_dir, width - margin_x, y_dir + dir_header_h), fill=BLACK)
+    d_headers = ["COURSE TITLE", "TYPE", "SEC", "CLASS TIMINGS & DAYS", "ROOM NO."]
+    for i, htxt in enumerate(d_headers):
+        draw.text((d_xs[i] + 16, y_dir + 14), htxt, fill=WHITE, font=f_th)
+
+    dy = y_dir + dir_header_h
+    for idx, drow in enumerate(directory_rows):
+        rh = dir_row_heights[idx]
+        draw.rectangle((margin_x, dy, width - margin_x, dy + rh), fill=WHITE, outline=BLACK, width=2)
+        for col_x in d_xs[1:-1]:
+            draw.line([(col_x, dy), (col_x, dy + rh)], fill=BORDER_LIGHT, width=1)
+
+        # Col 0: Course Title
+        c_lines = _wrap_text(draw, drow["course"], f_dir_course, d_widths[0] - 28, max_lines=2)
+        cy = dy + (14 if len(c_lines) == 2 else (rh - 22) // 2)
+        for line in c_lines:
+            draw.text((d_xs[0] + 16, cy), line, fill=BLACK, font=f_dir_course)
+            cy += 24
+
+        # Col 1: Type
+        type_str = " & ".join(drow["types"]) if drow["types"] else "Theory"
+        draw.text((d_xs[1] + 16, dy + (rh - 20) // 2), type_str, fill=DARK_GRAY, font=f_dir_txt)
+
+        # Col 2: Sec boxed
+        sec_str = drow["section"][:4]
+        sw = max(36, int(draw.textlength(sec_str, font=f_dir_sec)) + 16)
+        sx = d_xs[2] + (d_widths[2] - sw) // 2
+        sy = dy + (rh - 34) // 2
+        draw.rounded_rectangle((sx, sy, sx + sw, sy + 34), radius=4, fill=WHITE, outline=BLACK, width=2)
+        stw = int(draw.textlength(sec_str, font=f_dir_sec))
+        draw.text((sx + (sw - stw) // 2, sy + 7), sec_str, fill=BLACK, font=f_dir_sec)
+
+        # Col 3: Class Timings & Days (group identical times cleanly)
+        by_time: dict[tuple[str, str], list[str]] = {}
+        for day_name, t_str, stype in drow["sessions"]:
+            by_time.setdefault((t_str, stype), []).append(_DAY_SHORT.get(day_name, day_name[:3]))
+        timing_lines: list[str] = []
+        multi_type = len(drow["types"]) > 1
+        for (t_str, stype), dlist in by_time.items():
+            days_joined = ", ".join(dict.fromkeys(dlist))
+            suffix = f" ({stype})" if multi_type else ""
+            timing_lines.append(f"{days_joined} • {t_str.replace('-', '–')}{suffix}")
+        ty = dy + (14 if len(timing_lines) > 1 else (rh - 20) // 2)
+        for tline in timing_lines[:2]:
+            draw.text((d_xs[3] + 16, ty), _truncate(draw, tline, f_dir_txt, d_widths[3] - 26), fill=BLACK, font=f_dir_txt)
+            ty += 26
+
+        # Col 4: Room No. (solid black pills)
+        unique_rooms = list(dict.fromkeys(drow["rooms"]))[:2]
+        ry = dy + (12 if len(unique_rooms) > 1 else (rh - 30) // 2)
+        for room_val, stype in unique_rooms:
+            rw = max(76, int(draw.textlength(room_val, font=f_pill)) + 24)
+            draw.rounded_rectangle((d_xs[4] + 16, ry, d_xs[4] + 16 + rw, ry + 30), radius=4, fill=BLACK)
+            rtw = int(draw.textlength(room_val, font=f_pill))
+            draw.text((d_xs[4] + 16 + (rw - rtw) // 2, ry + 6), room_val, fill=WHITE, font=f_pill)
+            if len(unique_rooms) > 1:
+                lbl = "(Th)" if stype == "Theory" else "(Lab)"
+                draw.text((d_xs[4] + 24 + rw, ry + 6), lbl, fill=DARK_GRAY, font=f_dir_txt)
+            ry += 34
+
+        dy += rh
+
+    draw.rectangle((margin_x, y_dir, width - margin_x, dy), outline=BLACK, width=3)
+
+    # ---- FOOTER ----
+    footer_y = height - 76
+    draw.line([(margin_x, footer_y - 16), (width - margin_x, footer_y - 16)], fill=BLACK, width=2)
+    today_str = dt.datetime.now().strftime("%B %d, %Y")
+    left_f = f"Official Academic Routine  •  {student_name}  •  Generated: {today_str}"
+    right_f = "AIUB Student Bot (Zoro)  •  Laser Print Edition  •  Page 1 of 1"
+    draw.text((margin_x, footer_y), left_f, fill=BLACK, font=f_footer)
+    rfw = int(draw.textlength(right_f, font=f_footer))
+    draw.text((width - margin_x - rfw, footer_y), right_f, fill=BLACK, font=f_footer)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
