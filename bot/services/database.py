@@ -720,6 +720,13 @@ class Database:
         rows = await cursor.fetchall()
         return [int(r["discord_user_id"]) for r in rows]
 
+    async def get_dm_notice_opt_outs(self) -> set[int]:
+        cursor = await self.conn.execute(
+            "SELECT discord_user_id FROM dm_notice_subscribers WHERE enabled = 0"
+        )
+        rows = await cursor.fetchall()
+        return {int(r["discord_user_id"]) for r in rows}
+
     # ------------------------------------------------------------------
     # AIUB Official Website Knowledge Base
     # ------------------------------------------------------------------

@@ -710,4 +710,46 @@ def test_situational_persona_vibe_selection() -> None:
     assert _select_situational_vibe("yo what's up") in _CHAT_VIBES
 
 
+@pytest.mark.asyncio
+async def test_realtime_notice_dm_recipients_and_opt_outs(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+    from bot.cogs.notices import NoticesCog
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "dm_recips.db", crypto)
+    await db.connect()
+    try:
+        await db.ensure_dm_notice_subscriber(101)
+        await db.set_dm_notice_subscription(202, False)  # Explicit opt-out
+        assert await db.get_dm_notice_opt_outs() == {202}
+
+        v_role = SimpleNamespace(name="Verified AIUB Student")
+        m_verified = SimpleNamespace(id=303, bot=False, roles=[v_role])
+        m_opted_out = SimpleNamespace(id=202, bot=False, roles=[v_role])
+        m_unverified = SimpleNamespace(id=404, bot=False, roles=[])
+        m_bot = SimpleNamespace(id=505, bot=True, roles=[v_role])
+
+        class _DummyNotifier:
+            async def resolve_owner(self):
+                return SimpleNamespace(id=999)
+
+        guild = SimpleNamespace(
+            owner_id=888,
+            roles=[v_role],
+            members=[m_verified, m_opted_out, m_unverified, m_bot],
+        )
+        dummy_bot = SimpleNamespace(db=db, owner_notifier=_DummyNotifier(), guilds=[guild])
+        cog = NoticesCog.__new__(NoticesCog)
+        cog.bot = dummy_bot
+
+        recipients = await cog._collect_dm_recipient_ids()
+        assert set(recipients) == {101, 303, 888, 999}
+        assert 202 not in recipients  # Opted out
+        assert 404 not in recipients  # Unverified
+        assert 505 not in recipients  # Bot
+    finally:
+        await db.close()
+
+
+
 

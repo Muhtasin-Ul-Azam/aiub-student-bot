@@ -112,7 +112,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         aiub_notices_url=os.getenv("AIUB_NOTICES_URL", "https://www.aiub.edu/category/notices").strip()
         or "https://www.aiub.edu/category/notices",
         aiub_portal_url=os.getenv("AIUB_PORTAL_URL", "https://portal.aiub.edu").strip() or "https://portal.aiub.edu",
-        notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=10, minimum=5),
+        notice_poll_interval_minutes=_parse_int(os.getenv("NOTICE_POLL_INTERVAL_MINUTES"), default=1, minimum=1),
         verify_portal_enabled=os.getenv("VERIFY_PORTAL_ENABLED", "true").strip().lower() in ("1", "true", "yes"),
         verify_portal_host=os.getenv("VERIFY_PORTAL_HOST", "0.0.0.0" if os.getenv("PORT") else "127.0.0.1").strip()
         or "127.0.0.1",

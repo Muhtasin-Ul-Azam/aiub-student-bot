@@ -63,7 +63,11 @@ class AIUBNoticeScraper:
         self.notices_url = notices_url
         self.news_url = news_url
         self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
-        self._headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
+        self._headers = {
+            "User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+        }
         self._session: aiohttp.ClientSession | None = None
 
     async def _get_session(self) -> aiohttp.ClientSession:

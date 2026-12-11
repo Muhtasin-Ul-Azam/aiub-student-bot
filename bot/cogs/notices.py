@@ -279,8 +279,53 @@ class NoticesCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_join(self, guild: discord.Guild) -> None:
-        """Log guild join cleanly without creating uninvited channels (admins use /setup-aiub-section)."""
-        logger.info("Joined guild: %s (ID: %s). Admins can run /setup-aiub-section or /notices-subscribe.", guild.name, guild.id)
+        """Automatically set up #aiub-notices and subscribe newly joined servers for instant AIUB notices."""
+        await self.ensure_guild_section(guild)
+        logger.info("Joined guild: %s (ID: %s) and ensured #aiub-notices subscription.", guild.name, guild.id)
+
+    async def _collect_posted_notice_urls(self) -> set[str]:
+        """Collect notice URLs already posted in connected #aiub-notices channels (survives cloud restarts)."""
+        posted: set[str] = set()
+        subscribed_map = dict(await self.bot.db.get_notice_subscriptions())
+        for guild in list(self.bot.guilds):
+            ch = self._resolve_guild_notice_channel(guild, subscribed_map)
+            if ch is None:
+                continue
+            try:
+                async for msg in ch.history(limit=20):
+                    url = _extract_details_url_from_message(msg)
+                    if url:
+                        posted.add(url.strip())
+            except discord.HTTPException:
+                continue
+        return posted
+
+    async def _collect_dm_recipient_ids(self) -> list[int]:
+        """Gather every DM subscriber + every verified server member + owners/creator, minus explicit opt-outs."""
+        opt_outs = await self.bot.db.get_dm_notice_opt_outs()
+        recipients: set[int] = set(await self.bot.db.get_dm_notice_subscribers())
+
+        try:
+            owner = await self.bot.owner_notifier.resolve_owner()
+            if owner is not None:
+                recipients.add(owner.id)
+        except Exception:
+            pass
+
+        for guild in list(self.bot.guilds):
+            if guild.owner_id:
+                recipients.add(guild.owner_id)
+            verified_role = discord.utils.find(
+                lambda r: r.name.lower() == "verified aiub student",
+                guild.roles,
+            )
+            for member in guild.members:
+                if member.bot:
+                    continue
+                if verified_role is not None and verified_role in member.roles:
+                    recipients.add(member.id)
+
+        return sorted(recipients - opt_outs)
 
     # ------------------------------------------------------------------
     # Background Loops: AIUB Noticeboard Poller & Knowledge Base Sync
@@ -298,9 +343,9 @@ class NoticesCog(commands.Cog):
     async def before_sync_knowledge_loop(self) -> None:
         await self.bot.wait_until_ready()
 
-    @tasks.loop(minutes=10)
+    @tasks.loop(minutes=1)
     async def poll_notices(self) -> None:
-        """Periodically check AIUB's official noticeboard, index new notices, and broadcast to servers + inboxes."""
+        """Check aiub.edu every minute, index new notices immediately, and broadcast to every server & user inbox."""
         try:
             already_seeded = await self.bot.db.has_cached_notices()
             fetched_notices = await self.bot.scraper.fetch_notices(limit=20)
@@ -323,10 +368,36 @@ class NoticesCog(commands.Cog):
         if not new_notices:
             return
 
+        # On a fresh cloud container boot (ephemeral SQLite), compare against #aiub-notices history:
+        # if a brand-new notice dropped on aiub.edu that hasn't been posted yet, deliver it immediately
+        # without re-posting historical notices that are already in #aiub-notices!
+        to_broadcast: list[dict[str, Any]]
+        if not already_seeded:
+            posted_urls = await self._collect_posted_notice_urls()
+            if posted_urls:
+                # Only broadcast notices newer than the first already-posted notice in the feed
+                fresh_missed: list[dict[str, Any]] = []
+                for n in fetched_notices[:5]:
+                    if n["url"].strip() in posted_urls:
+                        break
+                    fresh_missed.append(n)
+                to_broadcast = fresh_missed[:3] if fresh_missed else []
+                if not to_broadcast:
+                    logger.info(
+                        "Seeded %d notices silently on boot (latest notice already posted in #aiub-notices).",
+                        len(new_notices),
+                    )
+                    return
+            else:
+                logger.info("Seeded %d initial notices silently into cache and AIUB knowledge base.", len(new_notices))
+                return
+        else:
+            to_broadcast = new_notices[:5]
+
         # Index notice details + PDF links into AIUB Knowledge Base & notices_cache
         excerpts: dict[str, str] = {}
         pdfs_by_url: dict[str, list[tuple[str, str]]] = {}
-        for notice in new_notices[:10]:
+        for notice in to_broadcast:
             excerpts[notice["url"]] = await self.bot.knowledge.index_notice_page(
                 notice["url"],
                 notice["title"],
@@ -343,16 +414,28 @@ class NoticesCog(commands.Cog):
             if notice.get("is_seat_plan"):
                 await self._try_auto_import_seat_plan(notice)
 
-        # Avoid spamming 20 historical notices on the very first seed run
-        if not already_seeded:
-            logger.info("Seeded %d initial notices silently into cache and AIUB knowledge base.", len(new_notices))
-            return
-
-        await self._broadcast_new_notices(new_notices[:5], excerpts, pdfs_by_url)
+        # Send oldest-new -> newest-new so the most recent notice lands at the bottom
+        servers_sent, dms_sent = await self._broadcast_new_notices(
+            list(reversed(to_broadcast)),
+            excerpts,
+            pdfs_by_url,
+        )
+        logger.info(
+            "Instant AIUB notice broadcast: %d new notice(s) -> %d server(s), %d DM inbox(es).",
+            len(to_broadcast),
+            servers_sent,
+            dms_sent,
+        )
 
     @poll_notices.before_loop
     async def before_poll_notices(self) -> None:
         await self.bot.wait_until_ready()
+        # Ensure every connected server has #aiub-notices subscribed on boot
+        for guild in list(self.bot.guilds):
+            try:
+                await self.ensure_guild_section(guild)
+            except Exception:
+                pass
         # Always ensure the creator is enrolled in automatic DM inbox notices on every cloud boot
         try:
             owner = await self.bot.owner_notifier.resolve_owner()
@@ -544,9 +627,9 @@ class NoticesCog(commands.Cog):
             if sent_here:
                 servers_sent += 1
 
-        # 2. Broadcast to every subscribed/active student inbox (DM)
+        # 2. Broadcast to every subscribed/verified student inbox (DM) — survives cloud restarts!
         dms_sent = 0
-        dm_user_ids = await self.bot.db.get_dm_notice_subscribers()
+        dm_user_ids = await self._collect_dm_recipient_ids()
         for uid in dm_user_ids:
             user = self.bot.get_user(uid)
             if user is None:
@@ -559,7 +642,7 @@ class NoticesCog(commands.Cog):
                 try:
                     await user.send(embed=embed, view=view)
                     sent_dm = True
-                    await asyncio.sleep(0.35)
+                    await asyncio.sleep(0.25)
                 except discord.Forbidden:
                     break
                 except discord.HTTPException:
