@@ -260,7 +260,7 @@
         msg.innerHTML = `<span style='color:#f87171'>${data.error}</span>`;
         return;
       }
-      msg.innerHTML = `<span style='color:#4ade80'>Code sent to ${sid}@student.aiub.edu! Check your Outlook/AIUB student mail and enter it below.</span>`;
+      msg.innerHTML = `<span style='color:#4ade80'>Code sent to <strong>${sid}@student.aiub.edu</strong>! Check your AIUB Outlook inbox and enter the 6-digit code below.</span><br/><span style='color:#fbbf24;font-size:0.85rem;'>Tip: Don't see the code in your Focused Inbox? Check your <strong>Junk Email</strong> folder or the <strong>Other</strong> tab in Outlook (and click "Not junk").</span>`;
       document.getElementById("otpConfirmWrap").classList.remove("hidden");
     }
 

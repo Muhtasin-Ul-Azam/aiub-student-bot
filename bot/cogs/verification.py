@@ -127,17 +127,19 @@ class VerificationCog(commands.Cog):
 
         verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={guild.id}"
         embed = discord.Embed(
-            title="AIUB Student Verification Required",
+            title="AIUB Student Automatic 24/7 Verification",
             description=(
-                "Both **new and existing members** without the `Verified AIUB Student` role must verify their AIUB Student ID card on our private end-to-end encrypted page:\n\n"
+                "Both **new and existing members** without the `Verified AIUB Student` role can verify **automatically in ~30 seconds** using their official `@student.aiub.edu` email:\n\n"
                 f"🔗 **[Open Private AIUB Verification Page]({verify_url})**\n\n"
-                "• **Never** post ID card photos in Discord or DMs.\n"
-                "• Front & back photos are checked and encrypted in your browser, and deleted immediately after verification.\n"
-                "• Check your status anytime with `/verify-status`."
+                "1. Sign in with Discord.\n"
+                "2. Scan your AIUB ID card locally (optional, auto-fills your ID) or enter your `XX-XXXXX-X` ID.\n"
+                "3. Enter the 6-digit code sent to your `@student.aiub.edu` Outlook inbox to unlock **`Verified AIUB Student`** instantly!\n"
+                "• **Can't find the verification code email?** Check your Outlook **Junk Email** folder or **Other** tab (and mark it *Not junk*).\n"
+                "• **Never** post ID card photos in Discord or DMs. Check your status anytime with `/verify-status`."
             ),
             color=AIUB_BLUE,
         )
-        apply_aiub_branding(embed, footer_text="Zero-Knowledge E2EE Verification • Photos deleted after review", show_thumbnail=True)
+        apply_aiub_branding(embed, footer_text="Automatic 24/7 Verification • No ID photos stored", show_thumbnail=True)
         await verify_chan.send(embed=embed)
 
         return {
