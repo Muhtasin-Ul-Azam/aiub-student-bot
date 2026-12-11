@@ -184,11 +184,41 @@ class VerificationCog(commands.Cog):
             require_verified_role=require_verified_role,
         )
 
+        # Strip guild-wide view_channel from @everyone so no unverified member (new or earlier) can see any channel except #verify
+        try:
+            default_perms = guild.default_role.permissions
+            if default_perms.view_channel:
+                new_perms = discord.Permissions(default_perms.value)
+                new_perms.update(view_channel=False, send_messages=False, connect=False)
+                await guild.default_role.edit(
+                    permissions=new_perms,
+                    reason="AIUB verification lockdown: unverified members must verify in #verify first",
+                )
+        except discord.HTTPException:
+            logger.debug("Could not edit @everyone base permissions in guild %s (continuing with channel locks)", guild.name)
+
         locked_count = 0
         if lock_existing_channels:
             for ch in list(guild.channels):
                 if ch.id == verify_chan.id:
                     continue
+                # Also revoke explicit view_channel=True overwrites on non-admin, non-bot roles so earlier members must verify
+                for target, ow in list(ch.overwrites.items()):
+                    if (
+                        isinstance(target, discord.Role)
+                        and target.id not in (guild.default_role.id, role.id)
+                        and not target.managed
+                        and not target.permissions.administrator
+                        and ow.view_channel is True
+                    ):
+                        try:
+                            await ch.set_permissions(
+                                target,
+                                view_channel=False,
+                                reason="AIUB verification lockdown: earlier members must verify first",
+                            )
+                        except discord.HTTPException:
+                            pass
                 if await self._lock_channel_for_verification(ch, guild.default_role, role):
                     locked_count += 1
 
