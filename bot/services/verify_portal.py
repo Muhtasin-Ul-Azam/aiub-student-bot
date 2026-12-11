@@ -103,6 +103,7 @@ class VerificationPortalServer:
         app.router.add_get("/health", self.handle_health)
         app.router.add_get("/verify", self.handle_verify_page)
         app.router.add_get("/review", self.handle_review_page)
+        app.router.add_get("/manual", self.handle_user_manual)
         app.router.add_get("/favicon.ico", self.handle_favicon)
         app.router.add_get("/auth/login", self.handle_oauth_login)
         app.router.add_get("/auth/callback", self.handle_oauth_callback)
@@ -160,6 +161,18 @@ class VerificationPortalServer:
         if logo.exists():
             return web.FileResponse(logo, headers={"Content-Type": "image/png"})
         return web.Response(status=204)
+
+    async def handle_user_manual(self, request: web.Request) -> web.StreamResponse:
+        manual = self.bot.settings.project_root / "docs" / "AIUB_Student_Bot_User_Manual.pdf"
+        if manual.exists():
+            return web.FileResponse(
+                manual,
+                headers={
+                    "Content-Type": "application/pdf",
+                    "Content-Disposition": 'inline; filename="AIUB_Student_Bot_User_Manual.pdf"',
+                },
+            )
+        return web.Response(status=404, text="User Manual PDF not found.")
 
     # ------------------------------------------------------------------
     # Discord OAuth2 (identify + guilds.join)
