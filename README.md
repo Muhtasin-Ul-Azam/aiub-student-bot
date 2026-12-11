@@ -48,9 +48,9 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 - **Talk Live in VC:** Join any Discord Voice Channel, run `/voice-join`, and say *"Zoro, can you hear me?"* — custom `LiveVoiceReceiver` handles AEAD + Discord DAVE E2EE decryption, DAVE SSRC auto-discovery, and `0.55s` VAD.
 - **Fast Neural Speech:** Uses `edge-tts` (`en-US-AndrewNeural`, `rate="+8%"`) with pinned `davey 0.1.7` + `PyNaCl` for reliable, crisp playback.
 
-### 4. Official AIUB Noticeboard Monitor, Direct PDFs & Knowledge Base
-- **10-Minute Live Polling:** Scrapes `https://www.aiub.edu/category/notices`, extracts direct PDF links (`<a>`, `<iframe>`, `<embed>`, `<object>`), and broadcasts new notices to subscribed server sections (`/setup-aiub-section`, `/notices-subscribe`) and opted-in DM inboxes (`/dm-notices`).
-- **Full AIUB Cross-Department Knowledge Base & Applications Directory:** Concurrently crawls **49 official `aiub.edu` pages** across all 5 faculties (**FST, FE, FBA, FASS, FHLS**), every undergraduate & graduate curriculum and course catalog, faculty directories, admission policies, and scholarships into SQLite with keyword-windowed RAG retrieval, plus a searchable campus applications directory (`/applications`).
+### 4. Official AIUB Notices, Live News & Events, Direct PDFs & Knowledge Base
+- **10-Minute Live Polling:** Scrapes **both** `https://www.aiub.edu/category/notices` and `https://www.aiub.edu/category/news-events`, extracts direct PDF links (`<a>`, `<iframe>`, `<embed>`, `<object>`), indexes full articles for Zoro's AI answers, and broadcasts new notices & news to subscribed server sections and opted-in DM inboxes (`/dm-notices`).
+- **Full AIUB Cross-Department Knowledge Base & Applications Directory:** Concurrently crawls **50 official `aiub.edu` pages** across all 5 faculties (**FST, FE, FBA, FASS, FHLS**), every undergraduate & graduate curriculum and course catalog, latest News & Events, faculty directories, admission policies, and scholarships into SQLite with keyword-windowed RAG retrieval, plus `/news` and `/applications`.
 
 ### 5. AI Tutoring & Faculty Email Drafts
 - **`/ask` & `/tutor`:** Step-by-step explanations for CSE, EEE, Engineering, BBA, FASS, Math, and general coursework.
@@ -63,14 +63,14 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 
 ---
 
-## Student Command Reference (22 Core Commands)
+## Student Command Reference (23 Core Commands)
 
 | Command | Category | Description |
 | :--- | :--- | :--- |
 | `/help` | General | Interactive command guide and live User Manual PDF link |
 | `/ask`, `/tutor` | AI Study | Ask questions or get step-by-step tutoring |
 | `/email` | Academic | Generate polite faculty email drafts with privacy placeholders |
-| `/notices`, `/applications` | AIUB Info | Latest official AIUB notices (with PDFs) & campus applications |
+| `/notices`, `/news`, `/applications` | AIUB Info | Latest official AIUB notices (with PDFs), News & Events & campus applications |
 | `/dm-notices` | AIUB Info | Toggle automatic AIUB notice alerts in your DM inbox |
 | `/voice-join`, `/voice-chat`, `/voice-leave` | Voice | Join/leave VC or type-to-speak with Zoro in voice |
 | `/chat-reset` | Chat | Reset your personal chat memory with Zoro |

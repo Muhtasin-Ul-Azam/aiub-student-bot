@@ -54,8 +54,14 @@ def detect_exam_metadata(title: str) -> tuple[str, str]:
 class AIUBNoticeScraper:
     """Fetches public notices from the official AIUB website."""
 
-    def __init__(self, notices_url: str, timeout_seconds: int = 20) -> None:
+    def __init__(
+        self,
+        notices_url: str,
+        news_url: str = "https://www.aiub.edu/category/news-events",
+        timeout_seconds: int = 20,
+    ) -> None:
         self.notices_url = notices_url
+        self.news_url = news_url
         self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
         self._headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
         self._session: aiohttp.ClientSession | None = None
@@ -83,6 +89,63 @@ class AIUBNoticeScraper:
             html = await resp.text()
 
         return self.parse_notice_list_html(html, base_url=self.notices_url, limit=limit)
+
+    async def fetch_news(self, limit: int = 15) -> list[dict[str, Any]]:
+        """Fetch latest official AIUB News & Events articles using the pooled HTTP session."""
+        session = await self._get_session()
+        async with session.get(self.news_url) as resp:
+            resp.raise_for_status()
+            html = await resp.text()
+
+        return self.parse_news_list_html(html, base_url=self.news_url, limit=limit)
+
+    @staticmethod
+    def parse_news_list_html(html: str, base_url: str, limit: int = 15) -> list[dict[str, Any]]:
+        """Parse official aiub.edu/category/news-events article cards."""
+        soup = BeautifulSoup(html, "html.parser")
+        container = soup.select_one("main") or soup
+        articles = container.select("article.lqd-lp, article.post, article")
+        items: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
+
+        for art in articles:
+            link_el = art.select_one("h2 a[href], h3 a[href], a[href]")
+            if not link_el:
+                continue
+            href = (link_el.get("href") or "").strip()
+            if not href or href in ("/", "#"):
+                continue
+            full_url = urljoin(base_url, href).rstrip("/")
+            if full_url in seen_urls or full_url == base_url.rstrip("/"):
+                continue
+
+            title_el = art.select_one("h2, h3, h4, .lqd-lp-title")
+            title = _clean_text(title_el.get_text(" ", strip=True)) if title_el else _clean_text(link_el.get_text(" ", strip=True))
+            if not title or len(title) < 8:
+                continue
+
+            date_el = art.select_one("time, .lqd-lp-date, .date")
+            date_text = _clean_text(date_el.get_text(" ", strip=True)) if date_el else ""
+            if not date_text:
+                m = re.search(
+                    r"\b(?:\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2})\b",
+                    _clean_text(art.get_text(" ", strip=True)),
+                )
+                date_text = m.group(0) if m else "AIUB News"
+
+            seen_urls.add(full_url)
+            items.append(
+                {
+                    "title": title[:240],
+                    "url": full_url,
+                    "published_date": date_text[:60],
+                    "category": "AIUB News & Events",
+                    "is_seat_plan": False,
+                }
+            )
+            if len(items) >= limit:
+                break
+        return items
 
     @staticmethod
     def parse_notice_list_html(html: str, base_url: str, limit: int = 20) -> list[dict[str, Any]]:

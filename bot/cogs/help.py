@@ -49,11 +49,12 @@ class HelpCog(commands.Cog):
             inline=False,
         )
         embed.add_field(
-            name="AIUB Official Notices & Applications",
+            name="AIUB Official Notices, News & Applications",
             value=(
                 "• `/notices` — Latest official notices from `aiub.edu` with PDF links\n"
+                "• `/news` — Latest official AIUB News & Events (seminars, fairs, clubs & campus highlights)\n"
                 "• `/applications` — Official AIUB portal forms, links & workflows\n"
-                "• `/dm-notices` — Turn automatic AIUB notice alerts in your DM ON or OFF"
+                "• `/dm-notices` — Turn automatic AIUB notice & news alerts in your DM ON or OFF"
             ),
             inline=False,
         )

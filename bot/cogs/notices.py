@@ -170,13 +170,19 @@ class NoticesCog(commands.Cog):
         """Periodically check AIUB's official noticeboard, index new notices, and broadcast to servers + inboxes."""
         try:
             already_seeded = await self.bot.db.has_cached_notices()
-            fetched = await self.bot.scraper.fetch_notices(limit=20)
+            fetched_notices = await self.bot.scraper.fetch_notices(limit=20)
+            try:
+                fetched_news = await self.bot.scraper.fetch_news(limit=15)
+            except Exception:
+                logger.warning("Failed to poll AIUB News & Events; continuing with notices.")
+                fetched_news = []
+            fetched = fetched_notices + fetched_news
             new_notices = await self.bot.db.upsert_notices(fetched)
         except Exception as exc:
-            logger.exception("Failed to poll AIUB noticeboard")
+            logger.exception("Failed to poll AIUB noticeboard / news")
             await self.bot.owner_notifier.notify_problem(
-                source="AIUB Noticeboard Poller",
-                summary="Scheduled poll of aiub.edu/category/notices failed.",
+                source="AIUB Notice & News Poller",
+                summary="Scheduled poll of aiub.edu notices/news failed.",
                 exc=exc,
             )
             return
@@ -377,6 +383,43 @@ class NoticesCog(commands.Cog):
     # ------------------------------------------------------------------
     # Slash Commands
     # ------------------------------------------------------------------
+
+    @app_commands.command(name="news", description="View the latest official news & events from AIUB.")
+    @app_commands.describe(count="Number of recent AIUB news articles to show (1-10).")
+    async def news(
+        self,
+        interaction: discord.Interaction,
+        count: app_commands.Range[int, 1, 10] = 6,
+    ) -> None:
+        await interaction.response.defer(thinking=True)
+        try:
+            items = await self.bot.scraper.fetch_news(limit=count)
+            if items:
+                await self.bot.db.upsert_notices(items)
+        except Exception:
+            logger.exception("Live AIUB news fetch failed")
+            items = []
+
+        if not items:
+            await interaction.followup.send(
+                "Could not fetch live AIUB News & Events right now. Visit https://www.aiub.edu/category/news-events directly.",
+                ephemeral=True,
+            )
+            return
+
+        embed = discord.Embed(
+            title="Latest Official AIUB News & Events",
+            url="https://www.aiub.edu/category/news-events",
+            color=AIUB_BLUE,
+        )
+        for item in items[:count]:
+            embed.add_field(
+                name=f"[{item.get('published_date', 'AIUB News')}] {item['title']}"[:256],
+                value=f"[Read full article on aiub.edu]({item['url']})",
+                inline=False,
+            )
+        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored every 10 min", show_thumbnail=True)
+        await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="notices", description="View the latest official notices from AIUB.")
     @app_commands.describe(

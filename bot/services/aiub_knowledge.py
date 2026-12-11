@@ -38,6 +38,7 @@ AIUB_SEED_PAGES: tuple[tuple[str, str], ...] = (
     ("https://www.aiub.edu/offices/oce", "Office of Controller of Examinations"),
     ("https://www.aiub.edu/contact-us", "Campus Contact & Location"),
     ("https://www.aiub.edu/research", "AIUB Research Centers & Labs"),
+    ("https://www.aiub.edu/category/news-events", "AIUB Latest News & Events"),
     ("https://www.aiub.edu/Faculty-List", "AIUB Faculty Directory"),
     # FST — Faculty of Science & Technology
     ("https://www.aiub.edu/faculties/fst", "FST — Faculty of Science & Technology"),
@@ -96,6 +97,13 @@ _NOTICE_HINTS = (
     "scholarship",
     "internship",
     "latest",
+    "news",
+    "event",
+    "events",
+    "seminar",
+    "workshop",
+    "fair",
+    "club",
     "aiub",
 )
 

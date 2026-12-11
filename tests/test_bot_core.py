@@ -571,3 +571,22 @@ def test_pick_general_chat_channel_prefers_general_and_skips_verify() -> None:
 
     g2 = SimpleNamespace(me=object(), text_channels=[_ch("verify"), _ch("general"), _ch("aiub-student-chat")], system_channel=None)
     assert pick_general_chat_channel(g2).name == "general"
+
+
+def test_parse_aiub_news_list_html() -> None:
+    from bot.services.aiub_scraper import AIUBNoticeScraper
+
+    sample_html = """
+    <main>
+      <article class="lqd-lp post">
+        <time>09 December, 2026</time>
+        <h2><a href="/nasa-space-apps-challenge-2026-bangladesh">NASA Space Apps Challenge 2026 Bangladesh</a></h2>
+      </article>
+    </main>
+    """
+    items = AIUBNoticeScraper.parse_news_list_html(sample_html, "https://www.aiub.edu/category/news-events", limit=5)
+    assert len(items) == 1
+    assert items[0]["title"] == "NASA Space Apps Challenge 2026 Bangladesh"
+    assert items[0]["published_date"] == "09 December, 2026"
+    assert items[0]["url"] == "https://www.aiub.edu/nasa-space-apps-challenge-2026-bangladesh"
+    assert items[0]["category"] == "AIUB News & Events"
