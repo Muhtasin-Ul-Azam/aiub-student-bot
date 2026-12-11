@@ -80,7 +80,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         gemini_text_model=os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite",
         gemini_image_model=os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip() or "gemini-3.1-flash-image",
         image_gen_daily_limit=_parse_int(os.getenv("IMAGE_GEN_DAILY_LIMIT"), default=3, minimum=1),
-        voice_tts_voice=os.getenv("VOICE_TTS_VOICE", "en-US-AndrewMultilingualNeural").strip() or "en-US-AndrewMultilingualNeural",
+        voice_tts_voice=os.getenv("VOICE_TTS_VOICE", "en-US-AndrewNeural").strip() or "en-US-AndrewNeural",
         voice_idle_timeout_seconds=_parse_int(os.getenv("VOICE_IDLE_TIMEOUT_SECONDS"), default=300, minimum=30),
         encryption_key=os.getenv("ENCRYPTION_KEY", "").strip(),
         id_hash_secret=os.getenv("ID_HASH_SECRET", "change-me-in-production").strip() or "change-me-in-production",

@@ -259,7 +259,7 @@ def test_tts_text_cleaning_and_owner_error_redaction() -> None:
 
 @pytest.mark.asyncio
 async def test_edge_tts_synthesis_and_chat_channel_db(tmp_path: Path) -> None:
-    mp3_path = await synthesize_speech_to_temp_mp3("Hey AIUB fam, Zoro is live in voice chat!", "en-US-AndrewMultilingualNeural")
+    mp3_path = await synthesize_speech_to_temp_mp3("Hey AIUB fam, Zoro is live in voice chat!", "en-US-AndrewNeural")
     try:
         assert mp3_path.exists()
         assert mp3_path.stat().st_size > 1000

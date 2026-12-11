@@ -157,13 +157,13 @@ class GeminiService:
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
         def _call() -> str:
-            return self._generate_text_sync(
-                contents,
-                types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=0.75,
-                ),
+            cfg = types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.75,
+                max_output_tokens=180 if for_voice else None,
+                thinking_config=types.ThinkingConfig(thinking_level="MINIMAL") if for_voice else None,
             )
+            return self._generate_text_sync(contents, cfg)
 
         text = await asyncio.to_thread(_call)
         return text or "Haha, my circuits froze for a second—say that again!"
@@ -211,13 +211,13 @@ class GeminiService:
         contents.append(types.Content(role="user", parts=user_parts))
 
         def _call() -> str:
-            return self._generate_text_sync(
-                contents,
-                types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=0.75,
-                ),
+            cfg = types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.75,
+                max_output_tokens=180 if for_voice else None,
+                thinking_config=types.ThinkingConfig(thinking_level="MINIMAL") if for_voice else None,
             )
+            return self._generate_text_sync(contents, cfg)
 
         text = await asyncio.to_thread(_call)
         return text or "I heard your voice clip, but my audio brain glitched—could you try that once more?"
@@ -269,6 +269,8 @@ class GeminiService:
                 types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.7,
+                    max_output_tokens=160,
+                    thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
                 ),
             )
 

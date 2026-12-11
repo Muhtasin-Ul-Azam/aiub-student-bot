@@ -8,6 +8,7 @@ with a compact 16 kHz mono WAV clip whenever a user finishes speaking.
 
 from __future__ import annotations
 
+import array
 import asyncio
 import io
 import logging
@@ -26,9 +27,9 @@ UtteranceCallback = Callable[[int, bytes], Awaitable[None]]
 
 # RTP Opus payload type used by Discord
 _DISCORD_OPUS_PT = 120
-_SILENCE_END_SECONDS = 1.1
-_MIN_AUDIO_SECONDS = 0.55
-_MAX_AUDIO_SECONDS = 12.0
+_SILENCE_END_SECONDS = 0.55
+_MIN_AUDIO_SECONDS = 0.45
+_MAX_AUDIO_SECONDS = 10.0
 _PCM_BYTES_PER_SEC = 48000 * 2 * 2  # 48 kHz, stereo, 16-bit signed LE
 
 
@@ -74,21 +75,19 @@ def decrypt_rtp_aead_xchacha20_rtpsize(packet: bytes, secret_key: bytes) -> tupl
 
 
 def pcm48k_stereo_to_wav16k_mono(pcm_bytes: bytes) -> bytes:
-    """Downsample 48 kHz stereo 16-bit PCM to a compact 16 kHz mono WAV for fast Gemini audio upload."""
-    # Every stereo frame is 4 bytes (L: int16, R: int16). Take every 3rd frame (48k -> 16k) and average L+R.
-    frame_count = len(pcm_bytes) // 4
-    out_samples = bytearray()
-    for i in range(0, frame_count, 3):
-        left, right = struct.unpack_from("<hh", pcm_bytes, i * 4)
-        mono = (left + right) // 2
-        out_samples.extend(struct.pack("<h", mono))
+    """Fast C-level downsample from 48 kHz stereo 16-bit PCM to 16 kHz mono WAV (< 1 ms)."""
+    # Trim to whole stereo frames (4 bytes per frame), take left channel every 3rd sample (48k -> 16k)
+    usable = len(pcm_bytes) - (len(pcm_bytes) % 4)
+    samples = array.array("h")
+    samples.frombytes(pcm_bytes[:usable])
+    mono_16k = samples[::6]  # stride 2 (stereo -> mono) * 3 (48kHz -> 16kHz)
 
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(16000)
-        wf.writeframes(bytes(out_samples))
+        wf.writeframes(mono_16k.tobytes())
     return buf.getvalue()
 
 
@@ -206,8 +205,11 @@ class LiveVoiceReceiver:
             except Exception:
                 return
 
-        # Skip Discord 3-byte Opus silence frames (0xF8 0xFF 0xFE)
+        # Discord 3-byte Opus silence frame signals user stopped talking — accelerate flush!
         if not opus_bytes or opus_bytes == b"\xf8\xff\xfe":
+            existing = self._buffers.get(user_id)
+            if existing is not None and existing.pcm:
+                existing.last_packet_at = min(existing.last_packet_at, time.monotonic() - 0.35)
             return
 
         buf = self._buffers.get(user_id)
@@ -240,10 +242,10 @@ class LiveVoiceReceiver:
         )
 
     async def _flush_loop(self) -> None:
-        """Detect end-of-speech silence (~1.1s) and dispatch completed utterances."""
+        """Detect end-of-speech silence (~0.55s) quickly and dispatch completed utterances."""
         try:
             while self._running and self.vc.is_connected():
-                await asyncio.sleep(0.25)
+                await asyncio.sleep(0.10)
                 now = time.monotonic()
                 for user_id, buf in list(self._buffers.items()):
                     if buf.pcm and (now - buf.last_packet_at) >= _SILENCE_END_SECONDS:

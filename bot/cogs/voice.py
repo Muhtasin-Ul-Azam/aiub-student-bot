@@ -59,7 +59,7 @@ async def synthesize_speech_to_temp_mp3(text: str, voice: str) -> Path:
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
-        communicator = edge_tts.Communicate(spoken, voice=voice, rate="+4%")
+        communicator = edge_tts.Communicate(spoken, voice=voice, rate="+8%")
         await communicator.save(str(tmp_path))
         return tmp_path
     except Exception:
@@ -336,8 +336,7 @@ class VoiceChatCog(commands.Cog):
                 for _ in range(15):
                     if getattr(vc._connection, "can_encrypt", False):
                         break
-                    await asyncio.sleep(0.2)
-                await asyncio.sleep(0.3)
+                    await asyncio.sleep(0.15)
                 self._start_receiver(interaction.guild, vc)
             elif interaction.guild.id not in self._receivers:
                 self._start_receiver(interaction.guild, vc)
