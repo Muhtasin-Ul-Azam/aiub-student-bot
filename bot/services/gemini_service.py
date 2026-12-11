@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import random
+import re
 from dataclasses import dataclass
 
 from google import genai
@@ -42,8 +43,8 @@ _BASE_PERSONALITY = (
     "4. STRICT LANGUAGE & SCRIPT MATCHING:\n"
     "   - Always detect the student's language and reply in the EXACT same language & script:\n"
     "     * English input -> reply in English.\n"
-    "     * Banglish input (Bangla written in English/Latin letters, e.g. 'ki obostha', 'exam kemon holo') -> reply in natural Banglish (Latin letters, do NOT switch to Bangla script).\n"
-    "     * Bangla script input (বাংলা, e.g. 'কেমন আছো?') -> reply in natural Bangla script (বাংলা).\n"
+    "     * Banglish input (Bangla written in English/Latin letters, e.g. 'ki obostha', 'exam kemon holo') -> reply in natural Bangladeshi Banglish (Latin letters only, do NOT switch to Bangla script).\n"
+    "     * Bangla script input (বাংলা, e.g. 'কেমন আছো?') -> reply in crisp, natural Bangladeshi চলতি বাংলা with accurate বানান (spelling) and proper punctuation (।). NEVER mix Bangla and English letters inside the same word (for example, NEVER write 'মুhtasin' — keep English usernames cleanly in English like 'Muhtasin' or write them fully in proper Bangla).\n"
     "5. ACCURACY & PRIVACY:\n"
     "   - Stay 100% technically accurate on academic/coding/math questions. Never ask for AIUB student IDs, portal passwords, grades, or personal schedules."
 )
@@ -60,6 +61,12 @@ _CHAT_VIBES = (
 
 
 _TEXT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
+_BANGLA_PREFERRED_MODELS = ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+_BANGLA_RE = re.compile(r"[\u0980-\u09FF]")
+
+
+def _has_bangla(text: str | None) -> bool:
+    return bool(text and _BANGLA_RE.search(text))
 
 
 class GeminiService:
@@ -72,9 +79,18 @@ class GeminiService:
         self.text_model = text_model
         self.image_model = image_model
 
-    def _generate_text_sync(self, contents: object, config: types.GenerateContentConfig) -> str:
+    def _generate_text_sync(
+        self,
+        contents: object,
+        config: types.GenerateContentConfig,
+        *,
+        prefer_bangla_model: bool = False,
+    ) -> str:
         """Call generate_content with automatic fallback on 404/429/500/503 transient or model errors."""
-        candidates = [self.text_model, *(m for m in _TEXT_FALLBACK_MODELS if m != self.text_model)]
+        if prefer_bangla_model:
+            candidates = list(_BANGLA_PREFERRED_MODELS)
+        else:
+            candidates = [self.text_model, *(m for m in _TEXT_FALLBACK_MODELS if m != self.text_model)]
         last_exc: Exception | None = None
         for model_id in candidates:
             try:
@@ -126,6 +142,8 @@ class GeminiService:
 
         prompt = f"Topic: {topic}\n\nQuestion: {question}" if topic else question
 
+        is_bangla = _has_bangla(question) or _has_bangla(topic)
+
         def _call() -> str:
             return self._generate_text_sync(
                 prompt,
@@ -136,6 +154,7 @@ class GeminiService:
                         thinking_level="LOW" if step_by_step else "MINIMAL"
                     ),
                 ),
+                prefer_bangla_model=is_bangla,
             )
 
         text = await asyncio.to_thread(_call)
@@ -185,15 +204,17 @@ class GeminiService:
             contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
+        is_bangla = _has_bangla(message)
+
         def _call() -> str:
             cfg = types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                temperature=0.95,
-                top_p=0.95,
+                temperature=0.82 if is_bangla else 0.95,
+                top_p=0.92 if is_bangla else 0.95,
                 max_output_tokens=160 if for_voice else None,
                 thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
-            return self._generate_text_sync(contents, cfg)
+            return self._generate_text_sync(contents, cfg, prefer_bangla_model=is_bangla)
 
         text = await asyncio.to_thread(_call)
         return text or "Haha, my circuits froze for a second—say that again!"
@@ -240,15 +261,17 @@ class GeminiService:
         ]
         contents.append(types.Content(role="user", parts=user_parts))
 
+        is_bangla = _has_bangla(message)
+
         def _call() -> str:
             cfg = types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                temperature=0.95,
-                top_p=0.95,
+                temperature=0.82 if is_bangla else 0.95,
+                top_p=0.92 if is_bangla else 0.95,
                 max_output_tokens=160 if for_voice else None,
                 thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
-            return self._generate_text_sync(contents, cfg)
+            return self._generate_text_sync(contents, cfg, prefer_bangla_model=is_bangla)
 
         text = await asyncio.to_thread(_call)
         return text or "I heard your voice clip, but my audio brain glitched—could you try that once more?"
