@@ -14,7 +14,7 @@ A modular Python (`discord.py`) slash-command, DM/chat, and voice-enabled Discor
 ## Project Structure
 
 ```text
-aiub-cse-bot/
+aiub-student-bot/
 ├── bot/
 │   ├── config.py                  # Typed .env settings loader
 │   ├── main.py                    # Bot subclass & cog loader
@@ -46,7 +46,7 @@ aiub-cse-bot/
 
 1. **Create a virtual environment and install dependencies:**
    ```powershell
-   cd D:\Projects\aiub-cse-bot
+   cd D:\Projects\aiub-student-bot
    python -m venv .venv
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt

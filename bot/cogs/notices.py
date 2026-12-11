@@ -17,7 +17,7 @@ from bot.services.aiub_scraper import detect_exam_metadata
 from bot.services.parsers import parse_seat_plan_bytes
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ CHAT_CHANNEL_NAME = "aiub-student-chat"
 class NoticesCog(commands.Cog):
     """Monitors AIUB official notices, broadcasts to every server & student inbox, and syncs AIUB knowledge."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
         self._applications: list[dict[str, Any]] = self._load_applications()
         self._startup_test_ran = False
@@ -601,5 +601,5 @@ class NoticesCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=False)
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(NoticesCog(bot))

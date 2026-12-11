@@ -22,7 +22,7 @@ from bot.services.parsers import parse_grades_bytes, parse_schedule_bytes
 from bot.services.privacy import normalize_student_id
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,7 @@ def _build_schedule_embed(
 class StudentRecordsCog(commands.Cog):
     """Handles private student ID verification and opt-in encrypted grade/schedule imports."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
 
     @app_commands.command(
@@ -402,5 +402,5 @@ class StudentRecordsCog(commands.Cog):
         )
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(StudentRecordsCog(bot))

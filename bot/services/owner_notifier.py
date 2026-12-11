@@ -14,7 +14,7 @@ from bot.branding import apply_aiub_branding
 from bot.services.privacy import AIUB_STUDENT_ID_RE
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ def sanitize_error_text(text: str) -> str:
 class OwnerNotifier:
     """Sends rate-limited, privacy-safe problem alerts to the bot creator via DM."""
 
-    def __init__(self, bot: AIUBCSEBot, cooldown_seconds: int = 180) -> None:
+    def __init__(self, bot: AIUBStudentBot, cooldown_seconds: int = 180) -> None:
         self.bot = bot
         self.cooldown_seconds = cooldown_seconds
         self._owner_id: int | None = bot.settings.owner_user_id

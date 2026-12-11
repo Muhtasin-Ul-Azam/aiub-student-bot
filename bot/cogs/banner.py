@@ -15,7 +15,7 @@ from bot.services.gemini_service import PrivacyViolationError
 from bot.services.privacy import check_ai_prompt_privacy
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 class BannerCog(commands.Cog):
     """Generates Discord banners and CSE event graphics via Gemini image models."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
 
     @app_commands.command(
@@ -126,5 +126,5 @@ class BannerCog(commands.Cog):
         await interaction.followup.send(embed=embed, file=file)
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(BannerCog(bot))

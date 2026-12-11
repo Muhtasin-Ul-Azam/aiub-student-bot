@@ -13,12 +13,12 @@ from bot.branding import AIUB_BLUE, apply_aiub_branding
 from bot.services.parsers import parse_seat_plan_bytes
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
 
-def _is_admin(interaction: discord.Interaction, bot: AIUBCSEBot) -> bool:
+def _is_admin(interaction: discord.Interaction, bot: AIUBStudentBot) -> bool:
     if isinstance(interaction.user, discord.Member):
         if interaction.user.guild_permissions.manage_guild or interaction.user.guild_permissions.administrator:
             return True
@@ -28,7 +28,7 @@ def _is_admin(interaction: discord.Interaction, bot: AIUBCSEBot) -> bool:
     return False
 
 
-def _is_admin_or_cr(interaction: discord.Interaction, bot: AIUBCSEBot) -> bool:
+def _is_admin_or_cr(interaction: discord.Interaction, bot: AIUBStudentBot) -> bool:
     if _is_admin(interaction, bot):
         return True
     if isinstance(interaction.user, discord.Member):
@@ -50,7 +50,7 @@ def _validate_optional_url(raw: str | None) -> str | None:
 class ExamSeatsCog(commands.Cog):
     """Handles midterm, final, and special exam seat plan lookup and management."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
 
     @app_commands.command(
@@ -313,5 +313,5 @@ class ExamSeatsCog(commands.Cog):
         )
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(ExamSeatsCog(bot))

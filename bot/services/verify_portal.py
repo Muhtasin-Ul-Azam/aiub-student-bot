@@ -29,7 +29,7 @@ from aiohttp import web
 from bot.services.email_sender import build_aiub_student_email
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ def delete_blob_files(*paths: str | None) -> None:
 class VerificationPortalServer:
     """Embedded aiohttp web server for private E2EE AIUB ID card verification."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
         self._static_dir = Path(__file__).resolve().parent.parent / "verify_web"
         self._runner: web.AppRunner | None = None

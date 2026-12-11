@@ -35,7 +35,7 @@ COGS = (
 )
 
 
-class AIUBCSEBot(commands.Bot):
+class AIUBStudentBot(commands.Bot):
     """Modular slash-command, DM/chat, and voice-enabled Discord bot for AIUB students."""
 
     def __init__(self, settings: Settings, *, enable_message_content: bool = True) -> None:
@@ -218,12 +218,12 @@ def run_bot() -> None:
         raise SystemExit("DISCORD_TOKEN is missing in .env. Copy .env.example to .env and configure it first.")
 
     try:
-        bot = AIUBCSEBot(settings, enable_message_content=True)
+        bot = AIUBStudentBot(settings, enable_message_content=True)
         bot.run(settings.discord_token, log_handler=None)
     except discord.errors.PrivilegedIntentsRequired:
         logger.warning(
             "Message Content Intent is not enabled in Discord Developer Portal yet. "
             "Falling back to default intents (DMs, @mentions, slash commands, and voice chat still work!)."
         )
-        bot = AIUBCSEBot(settings, enable_message_content=False)
+        bot = AIUBStudentBot(settings, enable_message_content=False)
         bot.run(settings.discord_token, log_handler=None)

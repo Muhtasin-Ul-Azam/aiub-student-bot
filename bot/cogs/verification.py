@@ -20,7 +20,7 @@ from bot.branding import AIUB_BLUE, apply_aiub_branding
 from bot.services.verify_portal import delete_blob_files
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ VERIFY_CHANNEL_NAME = "verify"
 class VerificationCog(commands.Cog):
     """Manages Verified AIUB Student role gating, #verify channel, and 7-day blob expiry."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
         self._startup_verify_test_ran = False
 
@@ -268,5 +268,5 @@ class VerificationCog(commands.Cog):
         )
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(VerificationCog(bot))

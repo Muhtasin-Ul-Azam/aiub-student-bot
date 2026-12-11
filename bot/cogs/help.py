@@ -11,13 +11,13 @@ from discord.ext import commands
 from bot.branding import AIUB_BLUE, apply_aiub_branding
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 
 class HelpCog(commands.Cog):
     """Provides a clear, structured /help command listing all bot features."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
 
     @app_commands.command(
@@ -97,5 +97,5 @@ class HelpCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=False)
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(HelpCog(bot))

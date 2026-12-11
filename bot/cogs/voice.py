@@ -22,7 +22,7 @@ from bot.services.gemini_service import PrivacyViolationError
 from bot.services.voice_receiver import LiveVoiceReceiver
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ async def synthesize_speech_to_temp_mp3(text: str, voice: str) -> Path:
 class VoiceChatCog(commands.Cog):
     """Enables humorous, expressive voice chat in Discord voice channels."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
         self._guild_locks: dict[int, asyncio.Lock] = {}
         self._last_activity: dict[int, float] = {}
@@ -573,5 +573,5 @@ class VoiceChatCog(commands.Cog):
         await interaction.response.send_message("Catch you later! Ping me anytime you want to hang out in VC again.")
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(VoiceChatCog(bot))

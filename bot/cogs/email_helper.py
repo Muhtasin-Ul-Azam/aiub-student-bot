@@ -13,7 +13,7 @@ from bot.branding import AIUB_BLUE, apply_aiub_branding
 from bot.services.gemini_service import PrivacyViolationError
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ def _split_field_chunks(text: str, max_len: int = 1000) -> list[str]:
 class EmailHelperCog(commands.Cog):
     """Helps students draft professional emails to AIUB faculty."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
 
     @app_commands.command(
@@ -128,5 +128,5 @@ class EmailHelperCog(commands.Cog):
         await interaction.followup.send(embed=embed, ephemeral=True)
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(EmailHelperCog(bot))

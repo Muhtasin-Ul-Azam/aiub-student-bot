@@ -18,7 +18,7 @@ from bot.services.gemini_service import PrivacyViolationError
 
 if TYPE_CHECKING:
     from bot.cogs.voice import VoiceChatCog
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class _ConversationBuffer:
 class ChatCog(commands.Cog):
     """Handles casual, humorous, student-friendly DM & server conversations plus bug reports."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
         self._memory: dict[str, _ConversationBuffer] = {}
         self._conv_locks: dict[str, asyncio.Lock] = {}
@@ -407,5 +407,5 @@ class ChatCog(commands.Cog):
             )
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(ChatCog(bot))

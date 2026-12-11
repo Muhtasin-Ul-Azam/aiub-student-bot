@@ -13,7 +13,7 @@ from discord.ext import commands
 from bot.services.gemini_service import PrivacyViolationError
 
 if TYPE_CHECKING:
-    from bot.main import AIUBCSEBot
+    from bot.main import AIUBStudentBot
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def chunk_markdown(text: str, limit: int = 1900) -> list[str]:
 class AITutorCog(commands.Cog):
     """Conversational AI and step-by-step CSE/math tutoring powered by Gemini."""
 
-    def __init__(self, bot: AIUBCSEBot) -> None:
+    def __init__(self, bot: AIUBStudentBot) -> None:
         self.bot = bot
 
     @app_commands.command(name="ask", description="Ask any academic, analytical, programming, or general AIUB question.")
@@ -184,5 +184,5 @@ class AITutorCog(commands.Cog):
             await interaction.followup.send(chunk, ephemeral=private)
 
 
-async def setup(bot: AIUBCSEBot) -> None:
+async def setup(bot: AIUBStudentBot) -> None:
     await bot.add_cog(AITutorCog(bot))
