@@ -115,8 +115,9 @@ class VerificationPortalServer:
         self._runner: web.AppRunner | None = None
         self._site: web.TCPSite | None = None
         self._signing_secret = bot.settings.id_hash_secret.encode("utf-8")
-        # Short-lived in-memory OAuth access token cache keyed by discord_user_id (never logged)
+        # Short-lived in-memory OAuth & email caches keyed by discord_user_id (never logged, bounded to prevent leaks)
         self._oauth_tokens: dict[int, str] = {}
+        self._pending_congrats_email: dict[int, str] = {}
 
     def _sign_session(self, payload: dict[str, Any]) -> str:
         raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -536,8 +537,9 @@ class VerificationPortalServer:
                 status=502,
             )
 
-        # Keep email strictly in memory only for the congratulatory email upon confirmation (never stored in DB)
-        self._pending_congrats_email = getattr(self, "_pending_congrats_email", {})
+        # Keep email strictly in memory only for the congratulatory email upon confirmation (bounded to 500 entries)
+        if len(self._pending_congrats_email) >= 500:
+            self._pending_congrats_email.pop(next(iter(self._pending_congrats_email)))
         self._pending_congrats_email[uid] = aiub_email
         return web.json_response({"ok": True, "expires_at": expires_at})
 

@@ -280,6 +280,9 @@ class VerificationCog(commands.Cog):
             return
         if channel.name.lower() == VERIFY_CHANNEL_NAME:
             return
+        # Skip if already created with @everyone view_channel=False (e.g., by CoursesCog) to avoid redundant API calls
+        if channel.overwrites_for(guild.default_role).view_channel is False:
+            return
         role = guild.get_role(int(cfg["verified_role_id"]))
         if role is not None:
             await self._lock_channel_for_verification(channel, guild.default_role, role)

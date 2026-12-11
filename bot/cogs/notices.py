@@ -92,7 +92,7 @@ def build_notice_view(
         options = [
             discord.SelectOption(
                 label=f"PDF {idx + 1}",
-                description=(lbl[:97] + "...") if len(lbl) > 100 else lbl,
+                description=((lbl[:97] + "...") if len(lbl) > 100 else lbl) or f"Download PDF {idx + 1}",
                 value=str(idx),
             )
             for idx, (lbl, _) in enumerate(pdfs[:25])

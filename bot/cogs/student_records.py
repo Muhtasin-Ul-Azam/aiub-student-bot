@@ -512,7 +512,7 @@ class StudentRecordsCog(commands.Cog):
         semester="Semester label (e.g., Fall 2026-27).",
         save_opt_in="Save encrypted parsed grades for /grades? Set False to preview without saving.",
         file="Optional exported grade report (.csv, .xlsx, .pdf, or .json). Parsed in memory & discarded.",
-        manual_entry="Optional manual entry: one course per line as 'CODE | Title | Grade' (e.g., CSC 2211 | Algorithms | A+).",
+        manual_entry="Optional manual entry: one per line as 'CODE | Title | Grade' (e.g., CSC 2211 | Algorithms | A+).",
         cgpa="Optional CGPA (0.00 to 4.00) when using manual entry.",
     )
     async def import_grades(
