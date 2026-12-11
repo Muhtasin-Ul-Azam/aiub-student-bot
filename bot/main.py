@@ -63,6 +63,7 @@ class AIUBStudentBot(commands.Bot):
         )
         self.verify_portal = VerificationPortalServer(self)
         self._avatar_synced = False
+        self._guild_cmds_cleared = False
 
     async def setup_hook(self) -> None:
         await self.db.connect()
@@ -180,6 +181,17 @@ class AIUBStudentBot(commands.Bot):
             logger.info("Seeded default global bot nickname: '%s'", global_nick)
         for guild in self.guilds:
             await self._sync_guild_nickname(guild, global_nick)
+
+        # Clear any stale guild-scoped commands (e.g., removed /banner) when using global sync
+        if not self.settings.discord_guild_id and not self._guild_cmds_cleared:
+            self._guild_cmds_cleared = True
+            for guild in self.guilds:
+                try:
+                    self.tree.clear_commands(guild=guild)
+                    await self.tree.sync(guild=guild)
+                    logger.info("Cleared stale guild-scoped commands in guild %s", guild.name)
+                except discord.HTTPException:
+                    logger.warning("Could not clear guild-scoped commands in guild %s", guild.name)
 
         # Set official AIUB logo as the bot's Discord avatar automatically if not already set
         if not self._avatar_synced and self.user is not None and self.user.avatar is None and AIUB_LOGO_PATH.exists():

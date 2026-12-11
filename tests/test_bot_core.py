@@ -507,3 +507,19 @@ def test_weekly_routine_sorting_and_clash_detection() -> None:
     clashes = _find_time_conflicts(ordered, "Sunday", "09:00 AM - 10:30 AM")
     assert len(clashes) == 1 and clashes[0]["course"] == "Data Structures"
     assert _find_time_conflicts(ordered, "Sunday", "02:00 PM - 03:30 PM") == []
+
+
+def test_routine_png_image_generation() -> None:
+    from bot.cogs.student_records import _group_routine_days, _parse_multiple_days
+    from bot.services.routine_image import render_routine_png
+
+    assert _parse_multiple_days("Sun, Tue") == ["Sunday", "Tuesday"]
+    grouped = _group_routine_days(
+        [
+            {"day": "Tuesday", "time": "02:00 PM - 03:30 PM", "course": "Algorithms", "section": "B", "room": "DN0312"},
+            {"day": "Sunday", "time": "08:00 AM - 09:30 AM", "course": "Data Structures", "section": "A", "room": "3201"},
+        ]
+    )
+    png = render_routine_png(grouped, semester="Spring 2025-26", student_name="Muhtasin")
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(png) > 10_000

@@ -1,9 +1,10 @@
 FROM python:3.12-slim
 
-# Install FFmpeg and libopus for Discord voice chat (Edge TTS + DAVE E2EE)
+# Install FFmpeg, libopus (voice), and DejaVu fonts (Weekly Routine PNG image)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     libopus0 \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

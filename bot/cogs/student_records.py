@@ -10,6 +10,7 @@ Security & privacy rules:
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -21,6 +22,7 @@ from discord.ext import commands
 from bot.branding import AIUB_BLUE, apply_aiub_branding, truncate_lines
 from bot.services.parsers import parse_grades_bytes, parse_schedule_bytes
 from bot.services.privacy import normalize_student_id
+from bot.services.routine_image import render_routine_png
 
 if TYPE_CHECKING:
     from bot.main import AIUBStudentBot
@@ -254,6 +256,223 @@ def _build_schedule_embed(
     return embed
 
 
+def _parse_multiple_days(raw_days: str) -> list[str]:
+    """Allow students to enter one day ('Sunday') or multiple ('Sun, Tue' / 'Sunday & Tuesday')."""
+    parts = re.split(r"[,/&+]+|\band\b", raw_days, flags=re.IGNORECASE)
+    days: list[str] = []
+    for p in parts:
+        cleaned = p.strip()
+        if not cleaned:
+            continue
+        norm = _normalize_day_name(cleaned)
+        if norm not in days:
+            days.append(norm)
+    return days or ["Sunday"]
+
+
+def _group_routine_days(classes: list[dict[str, Any]]) -> list[tuple[str, list[dict[str, Any]]]]:
+    ordered = _sort_routine_classes(list(classes))
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for cls in ordered:
+        grouped.setdefault(_normalize_day_name(cls.get("day")), []).append(cls)
+    return list(grouped.items())
+
+
+class AddCourseModal(discord.ui.Modal, title="Add Course to Weekly Routine"):
+    day_input = discord.ui.TextInput(
+        label="Day(s) of Week",
+        placeholder="e.g., Sunday  or  Sunday, Tuesday",
+        max_length=60,
+        required=True,
+    )
+    course_input = discord.ui.TextInput(
+        label="Course Code & Name",
+        placeholder="e.g., CSC 2106 - Data Structures",
+        max_length=120,
+        required=True,
+    )
+    time_input = discord.ui.TextInput(
+        label="Class Time",
+        placeholder="e.g., 08:00 AM - 09:30 AM",
+        max_length=60,
+        required=True,
+    )
+    room_section_input = discord.ui.TextInput(
+        label="Room & Section (Optional)",
+        placeholder="e.g., DN0312 | Sec B",
+        max_length=80,
+        required=False,
+    )
+
+    def __init__(self, builder_view: RoutineBuilderView) -> None:
+        super().__init__()
+        self.builder_view = builder_view
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        days = _parse_multiple_days(str(self.day_input.value))
+        course = str(self.course_input.value).strip()[:120]
+        time_slot = str(self.time_input.value).strip()[:60]
+        raw_rs = str(self.room_section_input.value or "").strip()
+
+        room = "TBA"
+        section = ""
+        if raw_rs:
+            if "|" in raw_rs:
+                left, right = raw_rs.split("|", 1)
+                room = left.strip()[:60] or "TBA"
+                section = right.strip().removeprefix("Sec").removeprefix("sec").strip()[:20]
+            else:
+                room = raw_rs[:60]
+
+        existing = await self.builder_view.bot.db.get_student_record(interaction.user.id, "schedule")
+        classes: list[dict[str, Any]] = list(existing.payload.get("classes", [])) if existing else []
+        sem = self.builder_view.semester or (existing.semester if existing else "Current Semester")
+
+        if len(classes) + len(days) > 40:
+            await interaction.response.send_message(
+                "Routine limit is 40 class slots. Click **Clear All** or **Remove Last** first.",
+                ephemeral=True,
+            )
+            return
+
+        all_conflicts: list[str] = []
+        for d in days:
+            clashes = _find_time_conflicts(classes, d, time_slot)
+            for c in clashes[:2]:
+                all_conflicts.append(f"{d}: **{c['course']}** (`{c.get('time', 'TBA')}`)")
+            classes.append(
+                {
+                    "course": course,
+                    "section": section,
+                    "day": d,
+                    "time": time_slot,
+                    "room": room,
+                }
+            )
+
+        classes = _sort_routine_classes(classes)
+        payload = {"classes": classes, "source": "routine_builder"}
+        updated_at = await self.builder_view.bot.db.save_student_record(
+            discord_user_id=interaction.user.id,
+            record_type="schedule",
+            semester=sem,
+            payload=payload,
+        )
+        embed = _build_schedule_embed(
+            payload=payload,
+            semester=sem,
+            imported_at=updated_at,
+            portal_url=self.builder_view.bot.settings.aiub_portal_url,
+            saved=True,
+        )
+        status = f"Added **{course}** ({', '.join(days)} • `{time_slot}`). Add another course or click **OK — Get Routine Image**!"
+        if all_conflicts:
+            status += "\n⚠️ **Time Clash:** " + "; ".join(all_conflicts)
+
+        await interaction.response.edit_message(content=status, embed=embed, view=self.builder_view)
+
+
+class RoutineBuilderView(discord.ui.View):
+    """Interactive weekly routine builder: Add Course -> Add Course -> OK (PNG Image)."""
+
+    def __init__(self, bot: AIUBStudentBot, owner_id: int, semester: str) -> None:
+        super().__init__(timeout=900)
+        self.bot = bot
+        self.owner_id = owner_id
+        self.semester = semester
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Run `/routine` yourself to build your own private weekly routine!",
+                ephemeral=True,
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="Add Course", emoji="➕", style=discord.ButtonStyle.primary)
+    async def add_course_btn(self, interaction: discord.Interaction, button: discord.ui.Button[Any]) -> None:
+        await interaction.response.send_modal(AddCourseModal(self))
+
+    @discord.ui.button(label="OK — Get Routine Image", emoji="✅", style=discord.ButtonStyle.success)
+    async def ok_generate_btn(self, interaction: discord.Interaction, button: discord.ui.Button[Any]) -> None:
+        record = await self.bot.db.get_student_record(interaction.user.id, "schedule")
+        classes = list(record.payload.get("classes", [])) if record else []
+        if not classes:
+            await interaction.response.send_message(
+                "Add at least one course with **➕ Add Course** before clicking **OK**!",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        sem = (record.semester if record else self.semester) or "Current Semester"
+        grouped = _group_routine_days(classes)
+        png_bytes = render_routine_png(
+            grouped,
+            semester=sem,
+            student_name=interaction.user.display_name,
+        )
+        file = discord.File(io.BytesIO(png_bytes), filename="aiub_weekly_routine.png")
+        await interaction.followup.send(
+            content=f"Here is your **Weekly Class Routine ({sem})** — save or download this image anytime!",
+            file=file,
+            ephemeral=True,
+        )
+
+    @discord.ui.button(label="Remove Last", emoji="🗑️", style=discord.ButtonStyle.secondary)
+    async def remove_last_btn(self, interaction: discord.Interaction, button: discord.ui.Button[Any]) -> None:
+        record = await self.bot.db.get_student_record(interaction.user.id, "schedule")
+        classes = _sort_routine_classes(list(record.payload.get("classes", []))) if record else []
+        if not classes:
+            await interaction.response.send_message("Your routine is already empty!", ephemeral=True)
+            return
+        removed = classes.pop()
+        sem = (record.semester if record else self.semester) or "Current Semester"
+        payload = {"classes": classes, "source": "routine_builder"}
+        updated_at = await self.bot.db.save_student_record(
+            discord_user_id=interaction.user.id,
+            record_type="schedule",
+            semester=sem,
+            payload=payload,
+        )
+        embed = _build_schedule_embed(
+            payload=payload,
+            semester=sem,
+            imported_at=updated_at,
+            portal_url=self.bot.settings.aiub_portal_url,
+            saved=True,
+        )
+        await interaction.response.edit_message(
+            content=f"Removed **{removed['course']}** ({removed.get('day', '')} `{removed.get('time', '')}`).",
+            embed=embed,
+            view=self,
+        )
+
+    @discord.ui.button(label="Clear All", emoji="🔄", style=discord.ButtonStyle.danger)
+    async def clear_all_btn(self, interaction: discord.Interaction, button: discord.ui.Button[Any]) -> None:
+        sem = self.semester or "Current Semester"
+        payload = {"classes": [], "source": "routine_builder"}
+        updated_at = await self.bot.db.save_student_record(
+            discord_user_id=interaction.user.id,
+            record_type="schedule",
+            semester=sem,
+            payload=payload,
+        )
+        embed = _build_schedule_embed(
+            payload=payload,
+            semester=sem,
+            imported_at=updated_at,
+            portal_url=self.bot.settings.aiub_portal_url,
+            saved=True,
+        )
+        await interaction.response.edit_message(
+            content="Cleared your routine! Click **➕ Add Course** to start building fresh.",
+            embed=embed,
+            view=self,
+        )
+
+
 class StudentRecordsCog(commands.Cog):
     """Handles private student ID verification and opt-in encrypted grade/schedule imports."""
 
@@ -481,6 +700,38 @@ class StudentRecordsCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @app_commands.command(
+        name="routine",
+        description="Build your weekly routine step-by-step and click OK to get it as a PNG image!",
+    )
+    @app_commands.describe(
+        semester="Optional semester label (e.g., Spring 2025-26).",
+    )
+    async def routine(
+        self,
+        interaction: discord.Interaction,
+        semester: str | None = None,
+    ) -> None:
+        record = await self.bot.db.get_student_record(interaction.user.id, "schedule")
+        sem = (semester or (record.semester if record else "") or "Current Semester").strip()
+        payload = record.payload if record else {"classes": []}
+        updated_at = record.imported_at if record else "Not saved yet"
+
+        embed = _build_schedule_embed(
+            payload=payload,
+            semester=sem,
+            imported_at=updated_at,
+            portal_url=self.bot.settings.aiub_portal_url,
+            saved=bool(record),
+        )
+        view = RoutineBuilderView(self.bot, owner_id=interaction.user.id, semester=sem)
+        await interaction.response.send_message(
+            content="Click **➕ Add Course** to add each course & time, then click **✅ OK — Get Routine Image** to download your full weekly routine as a PNG!",
+            embed=embed,
+            view=view,
+            ephemeral=True,
+        )
+
+    @app_commands.command(
         name="routine-add",
         description="Build your weekly class routine one course at a time (private & encrypted).",
     )
@@ -642,7 +893,8 @@ class StudentRecordsCog(commands.Cog):
             portal_url=self.bot.settings.aiub_portal_url,
             saved=True,
         )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        view = RoutineBuilderView(self.bot, owner_id=interaction.user.id, semester=record.semester)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(
         name="delete-my-data",
