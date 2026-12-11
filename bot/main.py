@@ -68,6 +68,7 @@ class AIUBCSEBot(commands.Bot):
     async def setup_hook(self) -> None:
         await self.db.connect()
         self.tree.on_error = self._on_app_command_error
+        self.tree.interaction_check = self._check_verified_role_gate
 
         for ext in COGS:
             await self.load_extension(ext)
@@ -87,6 +88,36 @@ class AIUBCSEBot(commands.Bot):
         else:
             synced = await self.tree.sync()
             logger.info("Synced %d slash commands globally", len(synced))
+
+    async def _check_verified_role_gate(self, interaction: discord.Interaction) -> bool:
+        """Require Verified AIUB Student role for student bot commands when enabled in a guild."""
+        if interaction.guild is None or not isinstance(interaction.user, discord.Member):
+            return True
+        if interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild:
+            return True
+        cmd_name = interaction.command.name if interaction.command else ""
+        if cmd_name in ("help", "verify-status", "setup-verification", "report-bug"):
+            return True
+
+        cfg = await self.db.get_guild_verification_config(interaction.guild.id)
+        if not cfg or not cfg.get("require_verified_role") or not cfg.get("verified_role_id"):
+            return True
+
+        role_id = int(cfg["verified_role_id"])
+        if any(r.id == role_id for r in interaction.user.roles):
+            return True
+
+        verify_url = f"{self.settings.verify_portal_base_url}/verify?guild_id={interaction.guild.id}"
+        try:
+            await interaction.response.send_message(
+                "You need the **Verified AIUB Student** role to use student commands in this server.\n"
+                f"Complete private AIUB ID verification here: {verify_url}\n"
+                "*(Already verified? Run `/verify-status` to sync your role!)*",
+                ephemeral=True,
+            )
+        except discord.HTTPException:
+            pass
+        return False
 
     async def _on_app_command_error(
         self,

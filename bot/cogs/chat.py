@@ -112,6 +112,16 @@ class ChatCog(commands.Cog):
         if not perms.send_messages:
             return False, False
 
+        # If this server requires the Verified AIUB Student role, block unverified existing members from bot chat
+        if isinstance(message.author, discord.Member) and not (
+            message.author.guild_permissions.administrator or message.author.guild_permissions.manage_guild
+        ):
+            vcfg = await self.bot.db.get_guild_verification_config(message.guild.id)
+            if vcfg and vcfg.get("require_verified_role") and vcfg.get("verified_role_id"):
+                req_role = int(vcfg["verified_role_id"])
+                if not any(r.id == req_role for r in message.author.roles):
+                    return False, False
+
         # Check if bot is connected to a voice channel in this guild
         vc = message.guild.voice_client
         in_same_vc_text = bool(vc and vc.is_connected() and vc.channel and message.channel.id == vc.channel.id)

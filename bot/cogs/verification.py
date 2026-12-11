@@ -93,16 +93,18 @@ class VerificationCog(commands.Cog):
 
     @app_commands.command(
         name="setup-verification",
-        description="[Admin] Set up the 'Verified AIUB Student' role and #verify gate channel.",
+        description="[Admin] Set up 'Verified AIUB Student' role, #verify gate, and lock existing channels for unverified members.",
     )
     @app_commands.describe(
-        require_verified_role="Require Verified AIUB Student role for student channels (default: True).",
+        require_verified_role="Require Verified AIUB Student role for bot commands & channels (default: True).",
+        lock_existing_channels="Hide all existing channels from unverified members (including earlier joiners) so they only see #verify.",
     )
     @app_commands.default_permissions(manage_guild=True)
     async def setup_verification(
         self,
         interaction: discord.Interaction,
         require_verified_role: bool = True,
+        lock_existing_channels: bool = True,
     ) -> None:
         if interaction.guild is None:
             await interaction.response.send_message("This command can only be used inside a server.", ephemeral=True)
@@ -147,14 +149,35 @@ class VerificationCog(commands.Cog):
             require_verified_role=require_verified_role,
         )
 
+        locked_count = 0
+        if lock_existing_channels:
+            for ch in list(guild.channels):
+                if ch.id == verify_chan.id:
+                    continue
+                if isinstance(ch, (discord.TextChannel, discord.VoiceChannel, discord.ForumChannel, discord.StageChannel)):
+                    try:
+                        await ch.set_permissions(
+                            guild.default_role,
+                            view_channel=False,
+                            reason="AIUB verification gate: existing unverified members must verify first",
+                        )
+                        await ch.set_permissions(
+                            role,
+                            view_channel=True,
+                            reason="AIUB verification gate: unlock for Verified AIUB Student",
+                        )
+                        locked_count += 1
+                    except discord.HTTPException:
+                        pass
+
         verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={guild.id}"
         embed = discord.Embed(
             title="AIUB Student Verification Required",
             description=(
-                "To access the AIUB Student server, verify your AIUB Student ID card on our private end-to-end encrypted page:\n\n"
+                "Both **new and existing members** without the `Verified AIUB Student` role must verify their AIUB Student ID card on our private end-to-end encrypted page:\n\n"
                 f"🔗 **[Open Private AIUB Verification Page]({verify_url})**\n\n"
                 "• **Never** post ID card photos in Discord or DMs.\n"
-                "• Front & back photos are encrypted in your browser before upload and deleted immediately after review.\n"
+                "• Front & back photos are checked and encrypted in your browser, and deleted immediately after verification.\n"
                 "• Check your status anytime with `/verify-status`."
             ),
             color=AIUB_BLUE,
@@ -166,9 +189,11 @@ class VerificationCog(commands.Cog):
             f"Verification gate configured!\n"
             f"• Role: {role.mention}\n"
             f"• Channel: {verify_chan.mention}\n"
+            f"• Locked **{locked_count}** existing channel(s) so earlier unverified members only see {verify_chan.mention}\n"
+            f"• Bot commands gated behind `Verified AIUB Student`: `{require_verified_role}`\n"
             f"• Private Page: {verify_url}\n"
             f"• Creator Review Page: {self.bot.settings.verify_portal_base_url}/review\n\n"
-            "**Tip:** Disable ordinary server invites and restrict student channels to `Verified AIUB Student` so everyone enters through verification!",
+            "**Tip:** Disable ordinary server invites so new students enter exclusively through verification!",
             ephemeral=True,
         )
 
