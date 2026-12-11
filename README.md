@@ -41,8 +41,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 
 ### 2. Humorous, Student-Friendly AI Chat & Global Wake-Word (`Zoro`)
 - **DM Inbox + Server Channels:** Students can DM the bot directly or talk in any permitted server channel by saying **`Zoro`**, mentioning `@AIUB Student Bot`, or replying to its messages.
-- **Creator-Only Global Nickname (`/nickname`):** Only the bot creator can change the global nickname; it automatically syncs across all servers and DMs (and seeds `DEFAULT_BOT_NICKNAME=Zoro` across cloud restarts).
-- **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with automatic failover to `gemini-3.5-flash` and `gemini-3.1-flash-lite` on `404/429/500/503`.
+- **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with low-latency tuning and automatic failover across backup Gemini models.
 
 ### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`)
 - **Talk Live in VC:** Join any Discord Voice Channel, run `/voice-join`, and say *"Zoro, can you hear me?"* — custom `LiveVoiceReceiver` handles AEAD + Discord DAVE E2EE decryption, DAVE SSRC auto-discovery, and `0.55s` VAD.
@@ -63,17 +62,16 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 
 ---
 
-## Complete Command Reference
+## Student Command Reference (20 Core Commands)
 
 | Command | Category | Description |
 | :--- | :--- | :--- |
-| `/help` | General | Interactive command guide and quick links |
+| `/help` | General | Interactive command guide and live User Manual PDF link |
 | `/ask`, `/tutor` | AI Study | Ask questions or get step-by-step tutoring |
 | `/email` | Academic | Generate polite faculty email drafts with privacy placeholders |
 | `/banner` | Creative | Generate event/club banners (daily quota per student) |
 | `/notices`, `/applications` | AIUB Info | Latest official AIUB notices (with PDFs) & campus applications |
 | `/dm-notices` | AIUB Info | Toggle automatic AIUB notice alerts in your DM inbox |
-| `/setup-aiub-section`, `/notices-subscribe` | Admin (Hidden from Students) | Create dedicated AIUB notice channel or subscribe a channel |
 | `/voice-join`, `/voice-chat`, `/voice-leave` | Voice | Join/leave VC or type-to-speak with Zoro in voice |
 | `/chat-reset` | Chat | Reset your personal chat memory with Zoro |
 | `/verify-status` | Verification | Sync your `Verified AIUB Student` role |
@@ -82,9 +80,8 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 | `/import-schedule`, `/schedule` | Records | Import and privately view Fernet-encrypted class routine |
 | `/delete-my-data` | Privacy | Permanently erase all your saved student records |
 | `/report-bug` | Support | Report an issue directly to the bot creator |
-| `/setup-verification`, `/chat-channel` | Admin (Hidden from Students) | Configure server verification gate or open chat channel |
-| `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` | Admin / CR (Hidden from Students) | Upload, review, approve, or delete exam seat plans |
-| `/nickname`, `/aiub-sync` | Creator Only (Hidden from Students) | Change Zoro's global nickname or force-sync `aiub.edu` knowledge |
+
+> **Creator & Server Admin Controls:** Internal creator-only commands, server setup controls, deployment operations, and release checklists are kept hidden from regular students and documented privately in [`docs/CREATOR_INTERNAL.md`](docs/CREATOR_INTERNAL.md).
 
 ---
 

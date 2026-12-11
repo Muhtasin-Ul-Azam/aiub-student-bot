@@ -380,9 +380,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 <ul>
   <li><strong>Direct Messages (DM Inbox):</strong> Simply message <strong>AIUB Student Bot</strong> directly in your Discord DMs — no prefix or slash command needed!</li>
   <li><strong>Server Channels:</strong> Call <code>Zoro</code> by name (e.g., <em>&ldquo;Zoro, explain pointers in C++&rdquo;</em>), mention <code>@AIUB Student Bot</code>, or reply to any of Zoro&rsquo;s messages.</li>
-  <li><strong>Dedicated Chat Channel:</strong> Server admins can run <code>/chat-channel</code> to enable free-flowing conversation with Zoro inside a chosen channel.</li>
   <li><strong>Fresh Conversation:</strong> Run <code>/chat-reset</code> anytime to clear your recent chat memory with Zoro.</li>
-  <li><strong>Creator-Only Global Nickname:</strong> Only the bot creator can change the global wake-word nickname via <code>/nickname</code>; it automatically syncs across all servers and DMs.</li>
 </ul>
 
 <!-- SECTION 3: VOICE CHAT -->
@@ -440,11 +438,8 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 
 <ul>
   <li><code>/notices</code> — View the latest official AIUB notices along with direct links and PDF links.</li>
-  <li><code>/setup-aiub-section</code> <em>(Admin)</em> — Creates a dedicated AIUB Bot category/channel in your server and subscribes it to automatic notice broadcasts.</li>
-  <li><code>/notices-subscribe</code> <em>(Admin)</em> — Subscribe any existing server channel to automatic AIUB notice alerts.</li>
   <li><code>/dm-notices</code> — Opt in or out of receiving new official AIUB notices directly in your Discord DM inbox.</li>
   <li><code>/applications</code> — Search official AIUB forms, portals, and student application links (course drop, makeup exam, transcript, clearance, probation, etc.).</li>
-  <li><code>/aiub-sync</code> <em>(Creator Only)</em> — Refresh the official AIUB Knowledge Base from <code>aiub.edu</code>.</li>
 </ul>
 
 <!-- SECTION 6: PRIVATE GRADES, SCHEDULES & EXAM SEATS -->
@@ -469,7 +464,6 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 <ul>
   <li><code>/verify-id</code> — Privately link your AIUB Student ID (stored as a keyed HMAC hash) for personal seat lookups.</li>
   <li><code>/seat</code> — View only your own midterm/final exam room, building, date, time slot, and seat number (when officially published) in a private ephemeral reply.</li>
-  <li><code>/seat-upload</code>, <code>/seat-plans</code>, <code>/seat-approve</code>, <code>/seat-delete</code> <em>(Admin / CR)</em> — Upload and manage official exam seat plans with admin approval safeguards for ambiguous or conflicting revisions.</li>
 </ul>
 
 <!-- SECTION 7: PRIVACY, SECURITY & SUPPORT -->
@@ -509,7 +503,6 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     <tr><td><code>/banner</code></td><td>Creative</td><td>Generate club/event banner artwork (daily quota per student).</td></tr>
     <tr><td><code>/notices</code>, <code>/applications</code></td><td>AIUB Info</td><td>Check latest official AIUB notices (with PDFs) and campus applications.</td></tr>
     <tr><td><code>/dm-notices</code></td><td>AIUB Info</td><td>Toggle automatic AIUB notice alerts in your Discord DM inbox.</td></tr>
-    <tr><td><code>/setup-aiub-section</code>, <code>/notices-subscribe</code></td><td>Admin</td><td>Set up a dedicated AIUB notice section or subscribe a server channel.</td></tr>
     <tr><td><code>/voice-join</code>, <code>/voice-leave</code></td><td>Voice</td><td>Have Zoro join or leave your current Voice Channel.</td></tr>
     <tr><td><code>/voice-chat</code></td><td>Voice</td><td>Type a message and hear Zoro reply aloud in VC.</td></tr>
     <tr><td><code>/chat-reset</code></td><td>Chat</td><td>Clear your personal short-term conversation memory.</td></tr>
@@ -519,9 +512,6 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     <tr><td><code>/import-schedule</code>, <code>/schedule</code></td><td>Records</td><td>Import and privately view your Fernet-encrypted class routine.</td></tr>
     <tr><td><code>/delete-my-data</code></td><td>Privacy</td><td>Permanently erase all of your stored grades, schedules, and ID data.</td></tr>
     <tr><td><code>/report-bug</code></td><td>Support</td><td>Send a bug report or feedback directly to the bot creator.</td></tr>
-    <tr><td><code>/setup-verification</code>, <code>/chat-channel</code></td><td>Admin</td><td>Configure server verification gate or open Zoro chat channel.</td></tr>
-    <tr><td><code>/seat-upload</code>, <code>/seat-plans</code>, <code>/seat-approve</code>, <code>/seat-delete</code></td><td>Admin / CR</td><td>Upload, review, approve, or remove official exam seat plans.</td></tr>
-    <tr><td><code>/nickname</code>, <code>/aiub-sync</code></td><td>Creator Only</td><td>Set Zoro&rsquo;s global wake-word nickname or force-sync <code>aiub.edu</code> knowledge.</td></tr>
   </tbody>
 </table>
 
