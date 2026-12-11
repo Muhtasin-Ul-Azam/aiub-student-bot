@@ -278,31 +278,32 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     </div>
 
     <div style="margin-top: 38px;">
-      <div class="badge">OFFICIAL USER MANUAL &bull; GLOBAL NICKNAME: ZORO</div>
+      <div class="badge">OFFICIAL USER MANUAL &bull; AMERICAN INTERNATIONAL UNIVERSITY-BANGLADESH</div>
       <h1>AIUB Student Bot</h1>
       <p class="subtitle">
-        Your 24/7 AI study partner, voice companion, official AIUB noticeboard broadcaster,
-        exam seat-plan finder, private grade &amp; schedule assistant, and automatic AIUB
-        student verification gatekeeper.
+        A 24/7 academic Discord assistant for students across all faculties of American International
+        University-Bangladesh (AIUB) &mdash; providing live official notices and news, faculty-wide
+        guided course hubs, weekly routine generation, exam seat lookup, voice assistance, and
+        automated student verification.
       </p>
     </div>
 
     <div class="cover-cards">
       <div class="cover-card">
-        <strong>24/7 Automatic AIUB Verification</strong>
-        <span>Front &amp; back AIUB ID card check + 6-digit OTP to @student.aiub.edu with instant role &amp; welcome email.</span>
+        <strong>Automated 24/7 AIUB Verification</strong>
+        <span>AIUB Student ID verification and 6-digit @student.aiub.edu email confirmation with immediate role assignment.</span>
       </div>
       <div class="cover-card">
-        <strong>Chat &amp; Low-Latency Voice (Zoro)</strong>
-        <span>English, Banglish &amp; Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;) chat + live VC voice, aware of real-time Bangladesh &amp; Global clock.</span>
+        <strong>Multilingual Chat &amp; Voice Support</strong>
+        <span>Supports English, Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;), and Banglish in text and voice channels with live Bangladesh &amp; UTC clock awareness.</span>
       </div>
       <div class="cover-card">
-        <strong>Guided Learning &amp; Routine PNG</strong>
-        <span>All-faculty course hubs (81 courses) + Laser Print Edition Academic Class Routine PNG generator.</span>
+        <strong>Guided Course Hubs &amp; Routine PNG</strong>
+        <span>Structured learning hubs across 16 AIUB departments (81 courses) and downloadable Academic Class Routine PNG export.</span>
       </div>
       <div class="cover-card">
-        <strong>Zero-Knowledge Privacy First</strong>
-        <span>Never asks for AIUB Portal passwords. Encrypted opt-in records and strict PII protection.</span>
+        <strong>Privacy &amp; Data Protection</strong>
+        <span>Never requests AIUB Portal passwords. Encrypted opt-in records and strict PII filtering before AI processing.</span>
       </div>
     </div>
   </div>
@@ -372,11 +373,10 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
 </div>
 
 <p>
-  <strong>Zoro</strong> is the bot&rsquo;s global nickname across every Discord server and DM inbox.
-  Zoro automatically matches your language — replying in <strong>English</strong>, <strong>Banglish</strong>,
-  or <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong> to match how you write — knows the live real-time
-  <strong>Bangladesh (UTC+6)</strong> and <strong>Global (UTC)</strong> date, day, week, and time, and adapts its length
-  from snappy 1&ndash;2 line replies for casual chat to detailed explanations when you need depth.
+  The bot uses the global wake-word nickname <strong>Zoro</strong> across connected Discord servers and direct messages.
+  It automatically responds in the student&rsquo;s language &mdash; <strong>English</strong>, <strong>Bangla (&#2476;&#2494;&#2434;&#2482;&#2494;)</strong>,
+  or <strong>Banglish</strong> &mdash; maintains real-time <strong>Bangladesh (UTC+6)</strong> and <strong>Global (UTC)</strong>
+  date and time awareness, and adjusts response length to match the scope of the inquiry.
 </p>
 
 <ul>

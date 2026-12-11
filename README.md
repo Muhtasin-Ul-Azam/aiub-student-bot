@@ -2,9 +2,9 @@
 
 <img src="assets/aiub_logo.png" alt="AIUB Student Bot Logo" width="110" />
 
-# AIUB Student Bot (`Zoro`)
+# AIUB Student Bot
 
-**The 24/7 Discord companion built for students across all faculties of American International University-Bangladesh (AIUB).**
+**A 24/7 academic Discord assistant built for students across all faculties of American International University-Bangladesh (AIUB).**
 
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![discord.py](https://img.shields.io/badge/discord.py-2.6%2B-5865F2?logo=discord&logoColor=white)](https://discordpy.readthedocs.io/)
@@ -39,9 +39,9 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
   4. Instant server admission, `Verified AIUB Student` role assignment, immediate purge of temporary blobs, and a congratulatory email to `@student.aiub.edu`.
 - **Multi-Server Support:** Every server gets its own `?guild_id=<SERVER_ID>` verification link via `/setup-verification`, and already-verified students can sync their role in any new server with `/verify-status`.
 
-### 2. Adaptive, Differential AI Chat & Global Wake-Word (`Zoro`)
-- **DM Inbox + Server Channels:** Students can DM the bot directly or talk in any permitted server channel by saying **`Zoro`**, mentioning `@AIUB Student Bot`, or replying to its messages.
-- **Adaptive Length, Language, Live Clock & Dynamic Personality:** Automatically replies in **English**, **Banglish**, or **Bangla (বাংলা)** (with native Bangladeshi Bangla voice TTS in VC), knows the live real-time **Bangladesh (`BST, UTC+6`)** and **Global (`UTC`)** date, day, week, month, year, and time, and adapts from snappy 1–2 line casual replies to full academic breakdowns.
+### 2. Multilingual Conversational & Academic Support
+- **Direct Messages & Server Channels:** Students can message the bot directly or invoke it in permitted server channels using its global wake-word nickname (`Zoro`), `@AIUB Student Bot`, or replies.
+- **Language Matching & Live Clock Awareness:** Automatically responds in **English**, **Bangla (বাংলা)**, or **Banglish** (with native Bangla TTS in voice channels), maintains real-time **Bangladesh (`BST, UTC+6`)** and **Global (`UTC`)** date/time awareness, and adapts response length to the complexity of each question.
 - **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with low-latency tuning and automatic failover across backup Gemini models.
 
 ### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`)
