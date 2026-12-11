@@ -8,6 +8,7 @@ Security rule:
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,7 @@ class VerificationCog(commands.Cog):
 
     def __init__(self, bot: AIUBCSEBot) -> None:
         self.bot = bot
+        self._startup_verify_test_ran = False
 
     async def cog_load(self) -> None:
         self.expire_submissions_loop.start()
@@ -55,70 +57,23 @@ class VerificationCog(commands.Cog):
     @expire_submissions_loop.before_loop
     async def before_expire_submissions_loop(self) -> None:
         await self.bot.wait_until_ready()
+        if os.getenv("TEST_VERIFY_SETUP_ON_START") == "1" and not self._startup_verify_test_ran:
+            self._startup_verify_test_ran = True
+            for guild in list(self.bot.guilds):
+                res = await self.configure_guild_verification(guild, require_verified_role=True, lock_existing_channels=True)
+                logger.info("Verification test-run in guild '%s' (%s): %s", guild.name, guild.id, res)
 
-    @commands.Cog.listener()
-    async def on_member_join(self, member: discord.Member) -> None:
-        if member.bot:
-            return
-        cfg = await self.bot.db.get_guild_verification_config(member.guild.id)
-        if not cfg:
-            return
-
-        role_id = cfg.get("verified_role_id")
-        role = member.guild.get_role(int(role_id)) if role_id else None
-
-        # If already approved on the private verification page, assign the Verified AIUB Student role
-        if await self.bot.db.is_user_verified_aiub(member.id):
-            if role is not None:
-                try:
-                    await member.add_roles(role, reason="AIUB ID verification already approved")
-                except discord.HTTPException:
-                    pass
-            return
-
-        # Otherwise direct unverified members to #verify (never ask for ID photos in Discord!)
-        ch_id = cfg.get("verify_channel_id")
-        ch = member.guild.get_channel(int(ch_id)) if ch_id else None
-        if isinstance(ch, discord.TextChannel):
-            verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={member.guild.id}"
-            try:
-                await ch.send(
-                    f"Welcome {member.mention}! To unlock student channels, please complete private AIUB ID verification here:\n"
-                    f"🔗 {verify_url}\n"
-                    "*(Never post ID card photos in Discord — all uploads are end-to-end encrypted in your browser on the private page.)*",
-                    delete_after=120,
-                )
-            except discord.HTTPException:
-                pass
-
-    @app_commands.command(
-        name="setup-verification",
-        description="[Admin] Set up Verified AIUB Student role, #verify gate, and lock channels.",
-    )
-    @app_commands.describe(
-        require_verified_role="Require Verified AIUB Student role for bot commands & channels (default: True).",
-        lock_existing_channels="Hide existing channels from unverified members so they only see #verify.",
-    )
-    @app_commands.default_permissions(manage_guild=True)
-    async def setup_verification(
+    async def configure_guild_verification(
         self,
-        interaction: discord.Interaction,
+        guild: discord.Guild,
+        *,
         require_verified_role: bool = True,
         lock_existing_channels: bool = True,
-    ) -> None:
-        if interaction.guild is None:
-            await interaction.response.send_message("This command can only be used inside a server.", ephemeral=True)
-            return
-
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        guild = interaction.guild
+    ) -> dict[str, object]:
+        """Set up Verified AIUB Student role, #verify channel, and existing-member channel gate for a guild."""
         me = guild.me
         if me is None or not (me.guild_permissions.manage_roles and me.guild_permissions.manage_channels):
-            await interaction.followup.send(
-                "I need **Manage Roles** and **Manage Channels** permissions to set up the `Verified AIUB Student` role and `#verify` channel.",
-                ephemeral=True,
-            )
-            return
+            return {"ok": False, "reason": "Missing Manage Roles or Manage Channels permission"}
 
         role = discord.utils.find(lambda r: r.name.lower() == VERIFIED_ROLE_NAME.lower(), guild.roles)
         if role is None:
@@ -185,6 +140,86 @@ class VerificationCog(commands.Cog):
         apply_aiub_branding(embed, footer_text="Zero-Knowledge E2EE Verification • Photos deleted after review", show_thumbnail=True)
         await verify_chan.send(embed=embed)
 
+        return {
+            "ok": True,
+            "role": role,
+            "verify_chan": verify_chan,
+            "locked_count": locked_count,
+            "verify_url": verify_url,
+        }
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member: discord.Member) -> None:
+        if member.bot:
+            return
+        cfg = await self.bot.db.get_guild_verification_config(member.guild.id)
+        if not cfg:
+            return
+
+        role_id = cfg.get("verified_role_id")
+        role = member.guild.get_role(int(role_id)) if role_id else None
+
+        # If already approved on the private verification page, assign the Verified AIUB Student role
+        if await self.bot.db.is_user_verified_aiub(member.id):
+            if role is not None:
+                try:
+                    await member.add_roles(role, reason="AIUB ID verification already approved")
+                except discord.HTTPException:
+                    pass
+            return
+
+        # Otherwise direct unverified members to #verify (never ask for ID photos in Discord!)
+        ch_id = cfg.get("verify_channel_id")
+        ch = member.guild.get_channel(int(ch_id)) if ch_id else None
+        if isinstance(ch, discord.TextChannel):
+            verify_url = f"{self.bot.settings.verify_portal_base_url}/verify?guild_id={member.guild.id}"
+            try:
+                await ch.send(
+                    f"Welcome {member.mention}! To unlock student channels, please complete private AIUB ID verification here:\n"
+                    f"🔗 {verify_url}\n"
+                    "*(Never post ID card photos in Discord — all uploads are end-to-end encrypted in your browser on the private page.)*",
+                    delete_after=120,
+                )
+            except discord.HTTPException:
+                pass
+
+    @app_commands.command(
+        name="setup-verification",
+        description="[Admin] Set up Verified AIUB Student role, #verify gate, and lock channels.",
+    )
+    @app_commands.describe(
+        require_verified_role="Require Verified AIUB Student role for bot commands & channels (default: True).",
+        lock_existing_channels="Hide existing channels from unverified members so they only see #verify.",
+    )
+    @app_commands.default_permissions(manage_guild=True)
+    async def setup_verification(
+        self,
+        interaction: discord.Interaction,
+        require_verified_role: bool = True,
+        lock_existing_channels: bool = True,
+    ) -> None:
+        if interaction.guild is None:
+            await interaction.response.send_message("This command can only be used inside a server.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        res = await self.configure_guild_verification(
+            interaction.guild,
+            require_verified_role=require_verified_role,
+            lock_existing_channels=lock_existing_channels,
+        )
+        if not res.get("ok"):
+            await interaction.followup.send(
+                f"Could not set up verification: {res.get('reason')}. "
+                "Please ensure I have **Manage Roles** and **Manage Channels** permissions.",
+                ephemeral=True,
+            )
+            return
+
+        role = res["role"]
+        verify_chan = res["verify_chan"]
+        locked_count = res["locked_count"]
+        verify_url = res["verify_url"]
         await interaction.followup.send(
             f"Verification gate configured!\n"
             f"• Role: {role.mention}\n"
