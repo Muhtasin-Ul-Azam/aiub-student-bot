@@ -62,7 +62,7 @@ class AIUBNoticeScraper:
     ) -> None:
         self.notices_url = notices_url
         self.news_url = news_url
-        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds, sock_connect=10, sock_read=18)
         self._headers = {
             "User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)",
             "Cache-Control": "no-cache",
@@ -85,22 +85,33 @@ class AIUBNoticeScraper:
             await self._session.close()
             self._session = None
 
+    async def _fetch_html(self, url: str) -> str:
+        """Fetch HTML with automatic stale-socket recovery and 1 retry on transient timeouts."""
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            session = await self._get_session()
+            try:
+                async with session.get(url) as resp:
+                    resp.raise_for_status()
+                    return await resp.text()
+            except (TimeoutError, aiohttp.ClientError) as exc:
+                last_exc = exc
+                # Reset the pooled session in case a keep-alive socket went stale
+                await self.close()
+                if attempt == 0:
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
+
     async def fetch_notices(self, limit: int = 20) -> list[dict[str, Any]]:
         """Fetch latest notices from AIUB's public noticeboard using a pooled HTTP session."""
-        session = await self._get_session()
-        async with session.get(self.notices_url) as resp:
-            resp.raise_for_status()
-            html = await resp.text()
-
+        html = await self._fetch_html(self.notices_url)
         return self.parse_notice_list_html(html, base_url=self.notices_url, limit=limit)
 
     async def fetch_news(self, limit: int = 15) -> list[dict[str, Any]]:
         """Fetch latest official AIUB News & Events articles using the pooled HTTP session."""
-        session = await self._get_session()
-        async with session.get(self.news_url) as resp:
-            resp.raise_for_status()
-            html = await resp.text()
-
+        html = await self._fetch_html(self.news_url)
         return self.parse_news_list_html(html, base_url=self.news_url, limit=limit)
 
     @staticmethod

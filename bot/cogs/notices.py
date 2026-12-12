@@ -133,6 +133,7 @@ class NoticesCog(commands.Cog):
         self._applications: list[dict[str, Any]] = self._load_applications()
         self._startup_test_ran = False
         self._poll_cycle = 0
+        self._consecutive_poll_failures = 0
         poll_seconds = max(30, int(os.getenv("NOTICE_POLL_INTERVAL_SECONDS", "30") or "30"))
         self.poll_notices.change_interval(seconds=poll_seconds)
 
@@ -355,13 +356,21 @@ class NoticesCog(commands.Cog):
                     logger.warning("Failed to poll AIUB News & Events; continuing with notices.")
             fetched = fetched_notices + fetched_news
             new_notices = await self.bot.db.upsert_notices(fetched)
+            self._consecutive_poll_failures = 0
         except Exception as exc:
-            logger.exception("Failed to poll AIUB noticeboard / news")
-            await self.bot.owner_notifier.notify_problem(
-                source="AIUB Notice & News Poller",
-                summary="Scheduled poll of aiub.edu notices/news failed.",
-                exc=exc,
+            self._consecutive_poll_failures += 1
+            logger.warning(
+                "AIUB notice poll transient error (%d consecutive): %s",
+                self._consecutive_poll_failures,
+                exc,
             )
+            # Only alert the creator on sustained outages (10+ consecutive failures, ~5+ min) to avoid DM spam
+            if self._consecutive_poll_failures >= 10 and self._consecutive_poll_failures % 10 == 0:
+                await self.bot.owner_notifier.notify_problem(
+                    source="AIUB Notice & News Poller",
+                    summary=f"aiub.edu noticeboard timed out/failed {self._consecutive_poll_failures} times in a row.",
+                    exc=exc,
+                )
             return
 
         if not new_notices:
