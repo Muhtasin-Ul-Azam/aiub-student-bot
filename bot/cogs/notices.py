@@ -134,8 +134,8 @@ class NoticesCog(commands.Cog):
         self._startup_test_ran = False
         self._poll_cycle = 0
         self._consecutive_poll_failures = 0
-        poll_seconds = max(30, int(os.getenv("NOTICE_POLL_INTERVAL_SECONDS", "30") or "30"))
-        self.poll_notices.change_interval(seconds=poll_seconds)
+        self._base_poll_seconds = max(30, int(os.getenv("NOTICE_POLL_INTERVAL_SECONDS", "60") or "60"))
+        self.poll_notices.change_interval(seconds=self._base_poll_seconds)
 
     def _load_applications(self) -> list[dict[str, Any]]:
         path = self.bot.settings.applications_path
@@ -356,19 +356,25 @@ class NoticesCog(commands.Cog):
                     logger.warning("Failed to poll AIUB News & Events; continuing with notices.")
             fetched = fetched_notices + fetched_news
             new_notices = await self.bot.db.upsert_notices(fetched)
-            self._consecutive_poll_failures = 0
+            if self._consecutive_poll_failures > 0:
+                self._consecutive_poll_failures = 0
+                self.poll_notices.change_interval(seconds=self._base_poll_seconds)
         except Exception as exc:
             self._consecutive_poll_failures += 1
+            # Back off gracefully during aiub.edu maintenance (60s -> 120s -> 180s) to avoid WAF tarpitting
+            backoff_seconds = min(180, self._base_poll_seconds * min(3, self._consecutive_poll_failures))
+            self.poll_notices.change_interval(seconds=backoff_seconds)
             logger.warning(
-                "AIUB notice poll transient error (%d consecutive): %s",
+                "AIUB notice poll transient error (%d consecutive, next check in %ds): %s",
                 self._consecutive_poll_failures,
+                backoff_seconds,
                 exc,
             )
-            # Only alert the creator on sustained outages (10+ consecutive failures, ~5+ min) to avoid DM spam
-            if self._consecutive_poll_failures >= 10 and self._consecutive_poll_failures % 10 == 0:
+            # Only alert the creator once if aiub.edu stays completely down for 30+ minutes (15+ failures)
+            if self._consecutive_poll_failures == 15:
                 await self.bot.owner_notifier.notify_problem(
                     source="AIUB Notice & News Poller",
-                    summary=f"aiub.edu noticeboard timed out/failed {self._consecutive_poll_failures} times in a row.",
+                    summary=f"aiub.edu website has been unreachable for 30+ minutes ({self._consecutive_poll_failures} checks).",
                     exc=exc,
                 )
             return
@@ -737,7 +743,7 @@ class NoticesCog(commands.Cog):
                 value=f"[Read full article on aiub.edu]({item['url']})",
                 inline=False,
             )
-        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored every 30s", show_thumbnail=True)
+        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored 24/7", show_thumbnail=True)
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="notices", description="View the latest official notices from AIUB.")

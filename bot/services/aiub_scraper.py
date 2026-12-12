@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import socket
 from typing import Any
 from urllib.parse import urljoin
 
@@ -58,21 +59,30 @@ class AIUBNoticeScraper:
         self,
         notices_url: str,
         news_url: str = "https://www.aiub.edu/category/news-events",
-        timeout_seconds: int = 20,
+        timeout_seconds: int = 25,
     ) -> None:
         self.notices_url = notices_url
         self.news_url = news_url
-        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds, sock_connect=10, sock_read=18)
+        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds, sock_connect=10, sock_read=20)
         self._headers = {
-            "User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
         }
         self._session: aiohttp.ClientSession | None = None
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
+            # IPv4-only + force_close prevents stale IIS keep-alive SocketTimeoutErrors from Render Frankfurt
+            connector = aiohttp.TCPConnector(
+                limit=10,
+                ttl_dns_cache=300,
+                family=socket.AF_INET,
+                force_close=True,
+            )
             self._session = aiohttp.ClientSession(
                 timeout=self.timeout,
                 headers=self._headers,
@@ -105,9 +115,25 @@ class AIUBNoticeScraper:
         raise last_exc
 
     async def fetch_notices(self, limit: int = 20) -> list[dict[str, Any]]:
-        """Fetch latest notices from AIUB's public noticeboard using a pooled HTTP session."""
-        html = await self._fetch_html(self.notices_url)
-        return self.parse_notice_list_html(html, base_url=self.notices_url, limit=limit)
+        """Fetch latest notices from AIUB's public noticeboard with multi-endpoint failover."""
+        fallback_urls = [self.notices_url]
+        if "www.aiub.edu/category/notices" in self.notices_url:
+            fallback_urls.append("https://aiub.edu/category/notices")
+            fallback_urls.append("https://www.aiub.edu/category/notices?pageNo=1&pageSize=10")
+
+        last_exc: Exception | None = None
+        for url in fallback_urls:
+            try:
+                html = await self._fetch_html(url)
+                parsed = self.parse_notice_list_html(html, base_url=self.notices_url, limit=limit)
+                if parsed:
+                    return parsed
+            except (TimeoutError, aiohttp.ClientError) as exc:
+                last_exc = exc
+                continue
+        if last_exc is not None:
+            raise last_exc
+        return []
 
     async def fetch_news(self, limit: int = 15) -> list[dict[str, Any]]:
         """Fetch latest official AIUB News & Events articles using the pooled HTTP session."""
