@@ -140,7 +140,12 @@ class GeminiService:
             raise ValueError("GEMINI_API_KEY must be configured in .env before starting the bot.")
         self._client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=15_000),
+            http_options=types.HttpOptions(timeout=20_000),
+        )
+        # Dedicated 75s client for Discord voice messages & VC audio (inline audio processing takes 25-45s)
+        self._audio_client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=75_000),
         )
         self.text_model = text_model
         self.image_model = image_model
@@ -151,16 +156,21 @@ class GeminiService:
         config: types.GenerateContentConfig,
         *,
         prefer_bangla_model: bool = False,
+        use_audio_client: bool = False,
     ) -> str:
-        """Call generate_content with automatic fallback on 404/429/500/503 transient or model errors."""
-        if prefer_bangla_model:
+        """Call generate_content with automatic fallback on 404/429/500/503/504/timeout errors."""
+        if use_audio_client:
+            # gemini-3.5-flash-lite is fastest & most reliable for Discord OGG/MP3 voice messages
+            candidates = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
+        elif prefer_bangla_model:
             candidates = list(_BANGLA_PREFERRED_MODELS)
         else:
             candidates = [self.text_model, *(m for m in _TEXT_FALLBACK_MODELS if m != self.text_model)]
+        client = self._audio_client if (use_audio_client and getattr(self, "_audio_client", None) is not None) else self._client
         last_exc: Exception | None = None
         for model_id in candidates:
             try:
-                resp = self._client.models.generate_content(
+                resp = client.models.generate_content(
                     model=model_id,
                     contents=contents,
                     config=config,
@@ -296,7 +306,12 @@ class GeminiService:
                 max_output_tokens=160 if for_voice else None,
                 thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
-            return self._generate_text_sync(contents, cfg, prefer_bangla_model=is_bangla)
+            return self._generate_text_sync(
+                contents,
+                cfg,
+                prefer_bangla_model=is_bangla,
+                use_audio_client=False,
+            )
 
         text = await asyncio.to_thread(_call)
         return text or "Haha, my circuits froze for a second—say that again!"
@@ -356,7 +371,12 @@ class GeminiService:
                 max_output_tokens=160 if for_voice else None,
                 thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
             )
-            return self._generate_text_sync(contents, cfg, prefer_bangla_model=is_bangla)
+            return self._generate_text_sync(
+                contents,
+                cfg,
+                prefer_bangla_model=is_bangla,
+                use_audio_client=True,
+            )
 
         text = await asyncio.to_thread(_call)
         return text or "I heard your voice clip, but my audio brain glitched—could you try that once more?"
@@ -415,6 +435,7 @@ class GeminiService:
                     max_output_tokens=150,
                     thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
                 ),
+                use_audio_client=True,
             )
 
         raw = await asyncio.to_thread(_call)

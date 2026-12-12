@@ -679,14 +679,16 @@ async def test_chat_from_audio_no_nameerror_and_general_channel_skips_rules() ->
     svc.image_model = "imagen-3.0-generate-002"
     seen = {}
 
-    def _fake_gen(contents, cfg, *, prefer_bangla_model=False):
+    def _fake_gen(contents, cfg, *, prefer_bangla_model=False, use_audio_client=False):
         seen["prefer_bangla"] = prefer_bangla_model
+        seen["use_audio_client"] = use_audio_client
         return "Heard you loud and clear!"
 
     svc._generate_text_sync = _fake_gen
     reply = await svc.chat_from_audio(b"RIFF\x00\x00", "audio/wav", caption="কেমন আছো?")
     assert reply == "Heard you loud and clear!"
     assert seen["prefer_bangla"] is True
+    assert seen["use_audio_client"] is True
 
     def _ch(name: str, cid: int):
         return SimpleNamespace(id=cid, name=name, permissions_for=lambda me: SimpleNamespace(send_messages=True))
