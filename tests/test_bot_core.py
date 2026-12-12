@@ -750,5 +750,46 @@ async def test_realtime_notice_dm_recipients_and_opt_outs(tmp_path: Path) -> Non
         await db.close()
 
 
+@pytest.mark.asyncio
+async def test_scraper_fetch_html_retries_on_transient_timeout() -> None:
+    scraper = AIUBNoticeScraper("https://www.aiub.edu/category/notices")
+    attempts = {"count": 0, "closed": 0}
+
+    class _FakeResp:
+        def raise_for_status(self):
+            return None
+
+        async def text(self):
+            return "<html>OK</html>"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    class _FakeSession:
+        def get(self, url):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise TimeoutError("simulated stale socket timeout")
+            return _FakeResp()
+
+    async def _fake_get_session():
+        return _FakeSession()
+
+    async def _fake_close():
+        attempts["closed"] += 1
+
+    scraper._get_session = _fake_get_session  # type: ignore[method-assign]
+    scraper.close = _fake_close  # type: ignore[method-assign]
+
+    html = await scraper._fetch_html("https://www.aiub.edu/category/notices")
+    assert html == "<html>OK</html>"
+    assert attempts["count"] == 2
+    assert attempts["closed"] == 1
+
+
+
 
 

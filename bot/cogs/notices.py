@@ -708,13 +708,16 @@ class NoticesCog(commands.Cog):
         count: app_commands.Range[int, 1, 10] = 6,
     ) -> None:
         await interaction.response.defer(thinking=True)
+        from_cache = False
         try:
             items = await self.bot.scraper.fetch_news(limit=count)
             if items:
                 await self.bot.db.upsert_notices(items)
         except Exception:
-            logger.exception("Live AIUB news fetch failed")
-            items = []
+            logger.warning("Live AIUB news fetch failed; falling back to cached news")
+            cached = await self.bot.db.get_recent_notices(limit=30)
+            items = [n for n in cached if (n.get("category") or "").lower().startswith("aiub news")][:count]
+            from_cache = bool(items)
 
         if not items:
             await interaction.followup.send(
