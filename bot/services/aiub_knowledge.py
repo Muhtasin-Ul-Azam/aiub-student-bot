@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import socket
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -22,6 +23,14 @@ logger = logging.getLogger(__name__)
 
 _INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff]")
 _WORD_RE = re.compile(r"[a-zA-Z0-9\u0980-\u09FF]{2,}")
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
 # Comprehensive official public pages on aiub.edu (49 pages across all 5 faculties, curricula, admissions & faculty lists)
 AIUB_SEED_PAGES: tuple[tuple[str, str], ...] = (
@@ -180,21 +189,40 @@ def extract_relevant_excerpt(content: str, query: str, window: int = 850) -> str
     return excerpt
 
 
+def is_soft_error_page(title: str, content: str) -> bool:
+    """Return True when HTML looks like an upstream ASP.NET Runtime Error or outage page."""
+    low_content = (content or "").lower()
+    low_title = (title or "").lower()
+    if "server error in '/'" in low_content:
+        return True
+    if "runtime error" in low_title and len(content or "") < 400:
+        return True
+    return False
+
+
 class AIUBKnowledgeService:
     """Crawls public aiub.edu pages and notices into SQLite for grounded AIUB answers."""
 
     def __init__(self, db: Database, timeout_seconds: int = 20) -> None:
         self.db = db
-        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+        self.timeout = aiohttp.ClientTimeout(total=timeout_seconds, sock_connect=10, sock_read=15)
+
+    @staticmethod
+    def _new_connector() -> aiohttp.TCPConnector:
+        return aiohttp.TCPConnector(
+            limit=10,
+            ttl_dns_cache=300,
+            family=socket.AF_INET,
+            force_close=True,
+        )
 
     async def sync_core_pages(self) -> int:
-        """Concurrently fetch and store all 49 official AIUB faculty, curriculum, admission, and directory pages."""
-        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
-        connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
+        """Concurrently fetch and store all official AIUB faculty, curriculum, admission, and directory pages."""
+        connector = self._new_connector()
         sem = asyncio.Semaphore(8)
         synced = 0
 
-        async with aiohttp.ClientSession(timeout=self.timeout, headers=headers, connector=connector) as session:
+        async with aiohttp.ClientSession(timeout=self.timeout, headers=_BROWSER_HEADERS, connector=connector) as session:
 
             async def _fetch_one(url: str, section: str) -> tuple[str, str, str, str] | None:
                 async with sem:
@@ -205,7 +233,7 @@ class AIUBKnowledgeService:
                                 return None
                             html = await resp.text()
                         title, content = extract_clean_page_text(html, max_chars=25000)
-                        if len(content) < 60:
+                        if len(content) < 60 or is_soft_error_page(title, content):
                             return None
                         return (url, title or section, section, content)
                     except Exception:
@@ -230,17 +258,17 @@ class AIUBKnowledgeService:
 
     async def index_notice_page(self, url: str, title: str, published_date: str) -> str:
         """Fetch an individual AIUB notice page, store it in aiub_knowledge, and return a short excerpt."""
-        headers = {"User-Agent": "AIUB-Student-Discord-Bot/1.0 (+https://www.aiub.edu)"}
         excerpt = ""
+        connector = self._new_connector()
         try:
-            async with aiohttp.ClientSession(timeout=self.timeout, headers=headers) as session:
+            async with aiohttp.ClientSession(timeout=self.timeout, headers=_BROWSER_HEADERS, connector=connector) as session:
                 async with session.get(url) as resp:
                     if resp.status == 200:
                         ctype = (resp.headers.get("content-type") or "").lower()
                         if "text/html" in ctype:
                             html = await resp.text()
-                            _, content = extract_clean_page_text(html, max_chars=8000)
-                            if content:
+                            page_title, content = extract_clean_page_text(html, max_chars=8000)
+                            if content and not is_soft_error_page(page_title, content):
                                 await self.db.upsert_knowledge_page(
                                     url=url,
                                     title=f"AIUB Notice ({published_date}): {title}"[:240],

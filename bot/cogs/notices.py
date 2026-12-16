@@ -11,6 +11,7 @@ import os
 import re
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -359,24 +360,36 @@ class NoticesCog(commands.Cog):
             if self._consecutive_poll_failures > 0:
                 self._consecutive_poll_failures = 0
                 self.poll_notices.change_interval(seconds=self._base_poll_seconds)
-        except Exception as exc:
+                logger.info("aiub.edu noticeboard recovered; resumed %ds polling.", self._base_poll_seconds)
+        except (TimeoutError, aiohttp.ClientError) as exc:
             self._consecutive_poll_failures += 1
-            # Back off gracefully during aiub.edu maintenance (60s -> 120s -> 180s) to avoid WAF tarpitting
-            backoff_seconds = min(180, self._base_poll_seconds * min(3, self._consecutive_poll_failures))
+            # Back off gracefully during aiub.edu maintenance (60s -> 120s -> ... -> 300s)
+            backoff_seconds = min(300, self._base_poll_seconds * min(5, self._consecutive_poll_failures))
             self.poll_notices.change_interval(seconds=backoff_seconds)
             logger.warning(
-                "AIUB notice poll transient error (%d consecutive, next check in %ds): %s",
+                "Upstream aiub.edu outage/timeout (%d consecutive, next check in %ds): %s",
                 self._consecutive_poll_failures,
                 backoff_seconds,
                 exc,
             )
-            # Only alert the creator once if aiub.edu stays completely down for 30+ minutes (15+ failures)
-            if self._consecutive_poll_failures == 15:
+            # Send ONE clean informational notice (no traceback) if aiub.edu stays down for ~2 hours
+            if self._consecutive_poll_failures == 25:
                 await self.bot.owner_notifier.notify_problem(
                     source="AIUB Notice & News Poller",
-                    summary=f"aiub.edu website has been unreachable for 30+ minutes ({self._consecutive_poll_failures} checks).",
-                    exc=exc,
+                    summary=(
+                        f"Upstream notice: aiub.edu has been returning errors/timeouts ({type(exc).__name__}) for ~2 hours. "
+                        "Cached notices are being served automatically and polling will resume as soon as aiub.edu recovers."
+                    ),
+                    exc=None,
                 )
+            return
+        except Exception as exc:
+            logger.exception("Unexpected error in AIUB Notice & News Poller")
+            await self.bot.owner_notifier.notify_problem(
+                source="AIUB Notice & News Poller",
+                summary="Unexpected error while polling aiub.edu notices/news.",
+                exc=exc,
+            )
             return
 
         if not new_notices:
@@ -743,7 +756,12 @@ class NoticesCog(commands.Cog):
                 value=f"[Read full article on aiub.edu]({item['url']})",
                 inline=False,
             )
-        apply_aiub_branding(embed, footer_text="Source: aiub.edu/category/news-events • Auto-monitored 24/7", show_thumbnail=True)
+        news_footer = (
+            "Source: aiub.edu/category/news-events • Cached (aiub.edu temporarily unavailable)"
+            if from_cache
+            else "Source: aiub.edu/category/news-events • Auto-monitored 24/7"
+        )
+        apply_aiub_branding(embed, footer_text=news_footer, show_thumbnail=True)
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="notices", description="View the latest official notices from AIUB.")
@@ -759,32 +777,38 @@ class NoticesCog(commands.Cog):
     ) -> None:
         await interaction.response.defer(thinking=True)
 
+        live_fetch_ok = True
         if refresh:
             try:
                 fetched = await self.bot.scraper.fetch_notices(limit=25)
                 await self.bot.db.upsert_notices(fetched)
+            except (TimeoutError, aiohttp.ClientError) as exc:
+                live_fetch_ok = False
+                logger.warning("Live AIUB notice fetch failed (%s); falling back to cached notices.", type(exc).__name__)
             except Exception as exc:
-                logger.exception("Live AIUB notice fetch failed; falling back to cached notices")
+                live_fetch_ok = False
+                logger.exception("Unexpected error during /notices live refresh; falling back to cached notices")
                 await self.bot.owner_notifier.notify_problem(
                     source="/notices live refresh",
-                    summary="Could not fetch live notices from aiub.edu (served cached notices).",
+                    summary="Unexpected error during /notices refresh (served cached notices).",
                     user=interaction.user,
                     guild_name=interaction.guild.name if interaction.guild else None,
                     exc=exc,
                 )
 
         items = await self.bot.db.get_recent_notices(limit=8, keyword=keyword)
-        # Ensure PDF links are populated for the displayed notices
-        for item in items[:5]:
-            if not item.get("pdfs"):
-                try:
-                    attachments = await self.bot.scraper.find_downloadable_attachments(item["url"])
-                    pdf_only = [(lbl, u) for lbl, u in attachments if u.lower().split("?")[0].endswith(".pdf")]
-                    if pdf_only:
-                        await self.bot.db.update_notice_pdfs(item["url"], pdf_only)
-                        item["pdfs"] = [{"label": lbl, "url": u} for lbl, u in pdf_only]
-                except Exception:
-                    pass
+        # Ensure PDF links are populated for the displayed notices only when aiub.edu is reachable
+        if live_fetch_ok:
+            for item in items[:5]:
+                if not item.get("pdfs"):
+                    try:
+                        attachments = await self.bot.scraper.find_downloadable_attachments(item["url"])
+                        pdf_only = [(lbl, u) for lbl, u in attachments if u.lower().split("?")[0].endswith(".pdf")]
+                        if pdf_only:
+                            await self.bot.db.update_notice_pdfs(item["url"], pdf_only)
+                            item["pdfs"] = [{"label": lbl, "url": u} for lbl, u in pdf_only]
+                    except Exception:
+                        pass
 
         embed = discord.Embed(
             title="Official AIUB Notices" + (f" — Filter: `{keyword}`" if keyword else ""),
@@ -808,9 +832,14 @@ class NoticesCog(commands.Cog):
                 lines.append(f"• {tag}[{item['title']}]({item['url']}) — *{date_str}*{pdf_suffix}")
             embed.description = truncate_lines(lines, max_chars=3900)
 
+        notices_footer = (
+            f"Source: {self.bot.settings.aiub_notices_url} • Cached (aiub.edu temporarily unavailable)"
+            if not live_fetch_ok
+            else f"Source: {self.bot.settings.aiub_notices_url}"
+        )
         apply_aiub_branding(
             embed,
-            footer_text=f"Source: {self.bot.settings.aiub_notices_url}",
+            footer_text=notices_footer,
             show_thumbnail=True,
         )
         await interaction.followup.send(embed=embed)

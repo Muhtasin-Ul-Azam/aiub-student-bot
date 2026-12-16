@@ -792,6 +792,86 @@ async def test_scraper_fetch_html_retries_on_transient_timeout() -> None:
     assert attempts["closed"] == 1
 
 
+@pytest.mark.asyncio
+async def test_soft_error_page_rejection_and_upstream_outage_backoff(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+    import aiohttp
+    from bot.cogs.notices import NoticesCog
+    from bot.services.aiub_knowledge import AIUBKnowledgeService, extract_clean_page_text, is_soft_error_page
+
+    err_html = (
+        "<html><head><title>Runtime Error</title></head>"
+        "<body><h1>Server Error in '/' Application.</h1><h2>Runtime Error</h2></body></html>"
+    )
+    page_title, content = extract_clean_page_text(err_html)
+    assert is_soft_error_page(page_title, content) is True
+
+    valid_title, valid_content = extract_clean_page_text(
+        "<html><head><title>Course Catalog | AIUB</title></head>"
+        "<body><main><p>Computer Science and Engineering curriculum details at AIUB.</p></main></body></html>"
+    )
+    assert is_soft_error_page(valid_title, valid_content) is False
+
+    # Also test NoticesCog upstream 500 backoff and non-traceback informational alert at failure #25
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "outage.db", crypto)
+    await db.connect()
+    try:
+        alerts: list[dict] = []
+
+        class _FakeNotifier:
+            async def notify_problem(self, **kwargs):
+                alerts.append(kwargs)
+                return True
+
+        class _FakeScraper:
+            def __init__(self) -> None:
+                self.fail = True
+
+            async def fetch_notices(self, limit: int = 20):
+                if self.fail:
+                    req_info = SimpleNamespace(real_url="https://www.aiub.edu/category/notices")
+                    raise aiohttp.ClientResponseError(req_info, (), status=500, message="Internal Server Error")
+                return [{"title": "Existing Notice", "url": "https://www.aiub.edu/existing", "published_date": "10 Dec 2026"}]
+
+            async def fetch_news(self, limit: int = 15):
+                return []
+
+        await db.upsert_notices([{"title": "Existing Notice", "url": "https://www.aiub.edu/existing", "published_date": "10 Dec 2026"}])
+        intervals: list[int] = []
+
+        cog = NoticesCog.__new__(NoticesCog)
+        cog.bot = SimpleNamespace(db=db, scraper=_FakeScraper(), owner_notifier=_FakeNotifier())
+        cog._poll_cycle = 0
+        cog._consecutive_poll_failures = 0
+        cog._base_poll_seconds = 60
+        cog.poll_notices = SimpleNamespace(change_interval=lambda *, seconds: intervals.append(seconds))
+
+        # Failures #1 through #15 should back off gracefully without alerting
+        for _ in range(15):
+            await NoticesCog.poll_notices.coro(cog)
+        assert cog._consecutive_poll_failures == 15
+        assert len(alerts) == 0
+        assert intervals[-1] == 300
+
+        # Failure #25 triggers one clean non-traceback informational notice
+        cog._consecutive_poll_failures = 24
+        await NoticesCog.poll_notices.coro(cog)
+        assert cog._consecutive_poll_failures == 25
+        assert len(alerts) == 1
+        assert alerts[0]["exc"] is None
+        assert "Upstream notice" in alerts[0]["summary"]
+
+        # Recovery resets failure counter and restores 60s interval
+        cog.bot.scraper.fail = False
+        await NoticesCog.poll_notices.coro(cog)
+        assert cog._consecutive_poll_failures == 0
+        assert intervals[-1] == 60
+    finally:
+        await db.close()
+
+
+
 
 
 
