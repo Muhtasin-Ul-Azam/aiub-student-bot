@@ -246,6 +246,12 @@ class ChatCog(commands.Cog):
                     )
                     return
 
+        if self.bot.owner_notifier.has_active_incident("DM / Server Chat"):
+            await self.bot.owner_notifier.notify_resolved(
+                source="DM / Server Chat",
+                summary="DM / Server Chat replies are working normally again.",
+            )
+
         for idx, chunk in enumerate(chunk_markdown(reply)):
             if idx == 0:
                 try:

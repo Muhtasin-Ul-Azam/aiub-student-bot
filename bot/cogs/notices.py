@@ -358,9 +358,17 @@ class NoticesCog(commands.Cog):
             fetched = fetched_notices + fetched_news
             new_notices = await self.bot.db.upsert_notices(fetched)
             if self._consecutive_poll_failures > 0:
+                prev_failures = self._consecutive_poll_failures
                 self._consecutive_poll_failures = 0
                 self.poll_notices.change_interval(seconds=self._base_poll_seconds)
                 logger.info("aiub.edu noticeboard recovered; resumed %ds polling.", self._base_poll_seconds)
+                await self.bot.owner_notifier.notify_resolved(
+                    source="AIUB Notice & News Poller",
+                    summary=(
+                        f"aiub.edu noticeboard is back online after {prev_failures} failed check(s). "
+                        f"Normal {self._base_poll_seconds}s real-time polling has resumed."
+                    ),
+                )
         except (TimeoutError, aiohttp.ClientError) as exc:
             self._consecutive_poll_failures += 1
             # Back off gracefully during aiub.edu maintenance (60s -> 120s -> ... -> 300s)
@@ -782,6 +790,11 @@ class NoticesCog(commands.Cog):
             try:
                 fetched = await self.bot.scraper.fetch_notices(limit=25)
                 await self.bot.db.upsert_notices(fetched)
+                if self.bot.owner_notifier.has_active_incident("/notices live refresh"):
+                    await self.bot.owner_notifier.notify_resolved(
+                        source="/notices live refresh",
+                        summary="/notices live refresh from aiub.edu is working normally again.",
+                    )
             except (TimeoutError, aiohttp.ClientError) as exc:
                 live_fetch_ok = False
                 logger.warning("Live AIUB notice fetch failed (%s); falling back to cached notices.", type(exc).__name__)

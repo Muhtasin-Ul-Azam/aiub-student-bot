@@ -818,10 +818,15 @@ async def test_soft_error_page_rejection_and_upstream_outage_backoff(tmp_path: P
     await db.connect()
     try:
         alerts: list[dict] = []
+        resolved: list[dict] = []
 
         class _FakeNotifier:
             async def notify_problem(self, **kwargs):
                 alerts.append(kwargs)
+                return True
+
+            async def notify_resolved(self, **kwargs):
+                resolved.append(kwargs)
                 return True
 
         class _FakeScraper:
@@ -862,13 +867,59 @@ async def test_soft_error_page_rejection_and_upstream_outage_backoff(tmp_path: P
         assert alerts[0]["exc"] is None
         assert "Upstream notice" in alerts[0]["summary"]
 
-        # Recovery resets failure counter and restores 60s interval
+        # Recovery resets failure counter, restores 60s interval, and notifies creator of resolution
         cog.bot.scraper.fail = False
         await NoticesCog.poll_notices.coro(cog)
         assert cog._consecutive_poll_failures == 0
         assert intervals[-1] == 60
+        assert len(resolved) == 1
+        assert resolved[0]["source"] == "AIUB Notice & News Poller"
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_owner_notifier_problem_and_resolved_lifecycle() -> None:
+    from types import SimpleNamespace
+    import discord
+    from bot.services.owner_notifier import OwnerNotifier
+
+    sent_embeds: list[discord.Embed] = []
+
+    class _FakeOwner:
+        id = 749144793061392385
+
+        async def send(self, *, embed: discord.Embed):
+            sent_embeds.append(embed)
+
+    dummy_bot = SimpleNamespace(
+        settings=SimpleNamespace(owner_user_id=749144793061392385),
+        get_user=lambda uid: _FakeOwner() if uid == 749144793061392385 else None,
+    )
+    notifier = OwnerNotifier(dummy_bot, cooldown_seconds=180)  # type: ignore[arg-type]
+
+    # No active incident yet -> notify_resolved returns False and sends nothing
+    assert notifier.has_active_incident("DM / Server Chat") is False
+    assert await notifier.notify_resolved(source="DM / Server Chat", summary="Recovered") is False
+    assert len(sent_embeds) == 0
+
+    # Alert problem -> red embed sent and incident marked active
+    assert await notifier.notify_problem(source="DM / Server Chat", summary="ReadTimeout") is True
+    assert notifier.has_active_incident("DM / Server Chat") is True
+    assert len(sent_embeds) == 1
+    assert "Bot Alert" in (sent_embeds[0].title or "")
+
+    # Problem resolved -> green embed sent and incident cleared
+    assert await notifier.notify_resolved(source="DM / Server Chat", summary="All sorted and working again.") is True
+    assert notifier.has_active_incident("DM / Server Chat") is False
+    assert len(sent_embeds) == 2
+    assert "Bot Resolved — DM / Server Chat" == sent_embeds[1].title
+    assert sent_embeds[1].color == discord.Color.green()
+
+    # Duplicate notify_resolved returns False without spamming
+    assert await notifier.notify_resolved(source="DM / Server Chat", summary="All sorted and working again.") is False
+    assert len(sent_embeds) == 2
+
 
 
 

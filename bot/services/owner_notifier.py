@@ -32,6 +32,11 @@ class OwnerNotifier:
         self.cooldown_seconds = cooldown_seconds
         self._owner_id: int | None = bot.settings.owner_user_id
         self._last_sent: dict[str, float] = {}
+        self._active_incidents: set[str] = set()
+
+    def has_active_incident(self, source: str) -> bool:
+        """Return True if a problem alert was previously sent for this source and not yet resolved."""
+        return source in self._active_incidents
 
     async def resolve_owner(self) -> discord.User | None:
         """Resolve the creator Discord User from OWNER_USER_ID or Discord application info."""
@@ -115,7 +120,48 @@ class OwnerNotifier:
 
         try:
             await owner.send(embed=embed)
+            self._active_incidents.add(source)
             return True
         except discord.HTTPException:
             logger.warning("Could not DM owner (%s) — DMs may be disabled.", owner.id)
+            return False
+
+    async def notify_resolved(
+        self,
+        *,
+        source: str,
+        summary: str,
+        details: str | None = None,
+        only_if_alerted: bool = True,
+    ) -> bool:
+        """DM the bot creator when a previously reported problem is resolved."""
+        if only_if_alerted and source not in self._active_incidents:
+            return False
+
+        self._active_incidents.discard(source)
+        # Clear cooldown keys for this source so future incidents alert immediately
+        prefix = f"{source}:"
+        self._last_sent = {k: v for k, v in self._last_sent.items() if not k.startswith(prefix)}
+
+        owner = await self.resolve_owner()
+        if owner is None:
+            return False
+
+        safe_summary = sanitize_error_text(summary)[:1000]
+        embed = discord.Embed(
+            title=f"Bot Resolved — {source}"[:256],
+            description=safe_summary,
+            color=discord.Color.green(),
+            timestamp=datetime.now(timezone.utc),
+        )
+        if details:
+            embed.add_field(name="Details", value=sanitize_error_text(details)[:1024], inline=False)
+
+        apply_aiub_branding(embed, footer_text="AIUB Student Bot • Automatic Creator Recovery Alert")
+
+        try:
+            await owner.send(embed=embed)
+            return True
+        except discord.HTTPException:
+            logger.warning("Could not DM owner (%s) for resolution alert — DMs may be disabled.", owner.id)
             return False
