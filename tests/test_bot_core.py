@@ -945,14 +945,25 @@ def test_gemini_multi_key_402_failover_and_quota_error() -> None:
     working_client = SimpleNamespace(models=_WorkingModels())
     cfg = types.GenerateContentConfig(temperature=0.5)
 
-    # 1. Failover from depleted primary key -> healthy backup key
+    # 1. Failover from depleted primary key -> healthy backup key (and records 402 cooldown)
     svc._client_pairs = [(depleted_client, depleted_client), (working_client, working_client)]
     svc._client = depleted_client
     svc._audio_client = depleted_client
+    svc._key_cooldown_until = {}
+    svc._enable_free_cloud_fallback = False
     assert svc._generate_text_sync("hi", cfg) == "Backup key succeeded!"
+    assert 0 in svc._key_cooldown_until
 
-    # 2. When ALL keys are depleted -> raises QuotaExhaustedError
+    # 2. Failover from depleted Gemini -> built-in free cloud LLM fallback
     svc._client_pairs = [(depleted_client, depleted_client)]
+    svc._key_cooldown_until = {}
+    svc._enable_free_cloud_fallback = True
+    svc._call_free_cloud_fallback_sync = lambda contents, cfg: "Free cloud LLM reply!"  # type: ignore[method-assign]
+    assert svc._generate_text_sync("hi", cfg) == "Free cloud LLM reply!"
+
+    # 3. When ALL keys & fallbacks are disabled/depleted -> raises QuotaExhaustedError
+    svc._enable_free_cloud_fallback = False
+    svc._call_free_cloud_fallback_sync = lambda contents, cfg: None  # type: ignore[method-assign]
     with pytest.raises(QuotaExhaustedError):
         svc._generate_text_sync("hi", cfg)
 

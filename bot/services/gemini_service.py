@@ -12,6 +12,7 @@ import json
 import logging
 import random
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -156,6 +157,7 @@ class GeminiService:
         fallback_base_url: str = "",
         fallback_api_key: str = "",
         fallback_model: str = "llama-3.3-70b-versatile",
+        enable_free_cloud_fallback: bool = True,
     ) -> None:
         if not api_key or api_key == "your_gemini_api_key_here":
             raise ValueError("GEMINI_API_KEY must be configured in .env before starting the bot.")
@@ -177,18 +179,15 @@ class GeminiService:
         self._fallback_base_url = fallback_base_url.strip().rstrip("/")
         self._fallback_api_key = fallback_api_key.strip()
         self._fallback_model = fallback_model.strip() or "llama-3.3-70b-versatile"
+        self._enable_free_cloud_fallback = enable_free_cloud_fallback
+        self._key_cooldown_until: dict[int, float] = {}
 
-    def _call_openai_fallback_sync(
-        self,
+    @staticmethod
+    def _build_openai_messages(
         contents: object,
         config: types.GenerateContentConfig,
-    ) -> str | None:
-        """Call optional OpenAI-compatible backup provider (e.g., Groq/OpenRouter) when Gemini keys hit quota."""
-        base_url = getattr(self, "_fallback_base_url", "")
-        api_key = getattr(self, "_fallback_api_key", "")
-        if not base_url or not api_key:
-            return None
-
+    ) -> list[dict[str, str]] | None:
+        """Convert Gemini contents + system instruction into OpenAI chat messages (returns None for raw audio)."""
         messages: list[dict[str, str]] = []
         sys_inst = getattr(config, "system_instruction", None)
         if isinstance(sys_inst, str) and sys_inst.strip():
@@ -202,7 +201,7 @@ class GeminiService:
                 texts: list[str] = []
                 for part in getattr(item, "parts", []) or []:
                     if getattr(part, "inline_data", None) is not None:
-                        return None  # Cannot send raw binary audio to text-only OpenAI fallback
+                        return None
                     txt = getattr(part, "text", None)
                     if txt:
                         texts.append(txt)
@@ -210,6 +209,22 @@ class GeminiService:
                     messages.append({"role": role, "content": "\n".join(texts)})
 
         if not any(m["role"] == "user" for m in messages):
+            return None
+        return messages
+
+    def _call_openai_fallback_sync(
+        self,
+        contents: object,
+        config: types.GenerateContentConfig,
+    ) -> str | None:
+        """Call optional OpenAI-compatible backup provider (e.g., Groq/OpenRouter) when Gemini keys hit quota."""
+        base_url = getattr(self, "_fallback_base_url", "")
+        api_key = getattr(self, "_fallback_api_key", "")
+        if not base_url or not api_key:
+            return None
+
+        messages = self._build_openai_messages(contents, config)
+        if not messages:
             return None
 
         payload: dict[str, object] = {
@@ -245,6 +260,44 @@ class GeminiService:
             logger.warning("OpenAI-compatible LLM fallback failed: %s", type(exc).__name__)
         return None
 
+    def _call_free_cloud_fallback_sync(
+        self,
+        contents: object,
+        config: types.GenerateContentConfig,
+    ) -> str | None:
+        """Zero-key 100% free cloud LLM failover (Pollinations OpenAI endpoint) so chat never breaks on 402."""
+        if not getattr(self, "_enable_free_cloud_fallback", True):
+            return None
+
+        messages = self._build_openai_messages(contents, config)
+        if not messages:
+            return None
+
+        payload: dict[str, object] = {
+            "model": "openai",
+            "messages": messages,
+        }
+        req = urllib.request.Request(
+            "https://text.pollinations.ai/openai",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "AIUBStudentBot/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            choices = data.get("choices") or []
+            if choices:
+                content = (choices[0].get("message") or {}).get("content") or ""
+                if content.strip():
+                    return content.strip()
+        except Exception as exc:
+            logger.debug("Free cloud LLM fallback warning: %s", type(exc).__name__)
+        return None
+
     def _generate_text_sync(
         self,
         contents: object,
@@ -253,7 +306,7 @@ class GeminiService:
         prefer_bangla_model: bool = False,
         use_audio_client: bool = False,
     ) -> str:
-        """Call generate_content with multi-key 402/429 failover, model fallback, and OpenAI-compatible backup."""
+        """Call generate_content with 402 key cooldown, multi-key failover, OpenAI backup, and free cloud LLM."""
         if use_audio_client:
             # gemini-3.5-flash-lite is fastest & most reliable for Discord OGG/MP3 voice messages
             candidates = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
@@ -265,10 +318,19 @@ class GeminiService:
         pairs = getattr(self, "_client_pairs", None) or [
             (self._client, getattr(self, "_audio_client", self._client))
         ]
+        cooldowns = getattr(self, "_key_cooldown_until", None)
+        if cooldowns is None:
+            cooldowns = {}
+            self._key_cooldown_until = cooldowns
+
+        now = time.monotonic()
         last_exc: Exception | None = None
         saw_quota_err = False
 
-        for txt_client, aud_client in pairs:
+        for key_idx, (txt_client, aud_client) in enumerate(pairs):
+            if cooldowns.get(key_idx, 0.0) > now:
+                saw_quota_err = True
+                continue
             client = aud_client if use_audio_client else txt_client
             for model_id in candidates:
                 try:
@@ -281,9 +343,10 @@ class GeminiService:
                 except Exception as exc:
                     last_exc = exc
                     err_low = str(exc).lower()
-                    # Billing/prepayment depletion affects the whole key/project -> switch key immediately
+                    # Billing/prepayment depletion affects the whole key/project -> cooldown 10m & switch key immediately
                     if "402" in err_low or "prepayment" in err_low or "credits are depleted" in err_low:
                         saw_quota_err = True
+                        cooldowns[key_idx] = time.monotonic() + 600.0
                         break
                     if "429" in err_low or "resource_exhausted" in err_low:
                         saw_quota_err = True
@@ -310,6 +373,9 @@ class GeminiService:
             fallback_text = self._call_openai_fallback_sync(contents, config)
             if fallback_text:
                 return fallback_text
+            free_text = self._call_free_cloud_fallback_sync(contents, config)
+            if free_text:
+                return free_text
 
         if saw_quota_err:
             raise QuotaExhaustedError(
