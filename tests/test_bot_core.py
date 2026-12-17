@@ -921,6 +921,130 @@ async def test_owner_notifier_problem_and_resolved_lifecycle() -> None:
     assert len(sent_embeds) == 2
 
 
+def test_gemini_multi_key_402_failover_and_quota_error() -> None:
+    from types import SimpleNamespace
+    from google.genai import types
+    from bot.services.gemini_service import GeminiService, QuotaExhaustedError
+
+    svc = GeminiService.__new__(GeminiService)
+    svc.text_model = "gemini-3.5-flash-lite"
+    svc.image_model = "gemini-3.1-flash-image"
+    svc._fallback_base_url = ""
+    svc._fallback_api_key = ""
+    svc._fallback_model = ""
+
+    class _DepletedModels:
+        def generate_content(self, **kwargs):
+            raise RuntimeError("402 RESOURCE_EXHAUSTED: Your prepayment credits are depleted.")
+
+    class _WorkingModels:
+        def generate_content(self, **kwargs):
+            return SimpleNamespace(text="Backup key succeeded!")
+
+    depleted_client = SimpleNamespace(models=_DepletedModels())
+    working_client = SimpleNamespace(models=_WorkingModels())
+    cfg = types.GenerateContentConfig(temperature=0.5)
+
+    # 1. Failover from depleted primary key -> healthy backup key
+    svc._client_pairs = [(depleted_client, depleted_client), (working_client, working_client)]
+    svc._client = depleted_client
+    svc._audio_client = depleted_client
+    assert svc._generate_text_sync("hi", cfg) == "Backup key succeeded!"
+
+    # 2. When ALL keys are depleted -> raises QuotaExhaustedError
+    svc._client_pairs = [(depleted_client, depleted_client)]
+    with pytest.raises(QuotaExhaustedError):
+        svc._generate_text_sync("hi", cfg)
+
+
+@pytest.mark.asyncio
+async def test_verified_aiub_memory_and_cache_lifecycle(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+    from bot.services.aiub_knowledge import AIUBKnowledgeService
+    from bot.services.memory_verifier import (
+        load_permanent_memory_seed,
+        save_permanent_memory_seed,
+        verify_aiub_fact,
+    )
+
+    crypto = RecordCrypto(Fernet.generate_key().decode(), "test-secret")
+    db = Database(tmp_path / "memory.db", crypto)
+    await db.connect()
+    try:
+        # 1. Rejects PII / student IDs
+        pii_verdict = await verify_aiub_fact(
+            db,
+            topic="Student ID",
+            fact="My student ID is 26-65459-2 and password is secret",
+            is_admin_or_creator=False,
+        )
+        assert pii_verdict.status == "rejected"
+
+        # 2. Auto-verifies when corroborated against official aiub.edu knowledge base
+        await db.upsert_knowledge_page(
+            "https://www.aiub.edu/academic-regulations",
+            "Academic Regulations | AIUB",
+            "Regulations",
+            "AIUB uses a 4.00 grading scale where an A+ grade equals 4.00 grade points.",
+        )
+        corroborated = await verify_aiub_fact(
+            db,
+            topic="Grading Scale",
+            fact="At AIUB an A+ grade equals 4.00 grade points on the grading scale.",
+            is_admin_or_creator=False,
+        )
+        assert corroborated.status == "verified"
+        assert corroborated.corroborated_url == "https://www.aiub.edu/academic-regulations"
+
+        # 3. Uncorroborated student claim stays 'pending' and is NOT served until approved
+        pending_verdict = await verify_aiub_fact(
+            db,
+            topic="Annex Library",
+            fact="Annex Building reading room stays open until 8 PM on Thursdays.",
+            is_admin_or_creator=False,
+        )
+        assert pending_verdict.status == "pending"
+        pid = await db.add_aiub_memory(
+            "Annex Library",
+            "Annex Building reading room stays open until 8 PM on Thursdays.",
+            scope="permanent",
+            status=pending_verdict.status,
+            verification_note=pending_verdict.reason,
+        )
+        assert await db.search_verified_memory("Annex Library reading room") == []
+
+        # Approve -> now served in verified search AND in AIUBKnowledgeService RAG context
+        await db.update_aiub_memory_status(pid, "verified", 749144793061392385, "Verified by creator")
+        found = await db.search_verified_memory("Annex Library")
+        assert len(found) == 1 and found[0]["id"] == pid
+
+        kb = AIUBKnowledgeService(db)
+        rag_ctx = await kb.build_context_for_query("Annex Library reading room hours")
+        assert "Permanent Verified Memory" in rag_ctx
+        assert "8 PM on Thursdays" in rag_ctx
+
+        # 4. Expired temporary entries are excluded and purged cleanly
+        past_iso = (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M UTC")
+        await db.add_aiub_memory(
+            "Old Shuttle Notice",
+            "Temporary shuttle detour only on Monday morning.",
+            scope="temporary",
+            status="verified",
+            expires_at=past_iso,
+        )
+        assert await db.search_verified_memory("shuttle detour") == []
+        assert await db.purge_expired_memory() == 1
+
+        # 5. Permanent seed save & reload works cleanly
+        seed_file = tmp_path / "seed.json"
+        save_permanent_memory_seed(await db.list_aiub_memory(status="verified"), path=seed_file)
+        loaded = load_permanent_memory_seed(path=seed_file)
+        assert len(loaded) == 1 and loaded[0]["topic"] == "Annex Library"
+    finally:
+        await db.close()
+
+
+
 
 
 

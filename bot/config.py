@@ -24,6 +24,17 @@ def _parse_optional_int(raw: str | None) -> int | None:
     return int(cleaned) if cleaned.isdigit() else None
 
 
+def _parse_str_tuple(raw: str) -> tuple[str, ...]:
+    vals: list[str] = []
+    seen: set[str] = set()
+    for part in raw.split(","):
+        cleaned = part.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            vals.append(cleaned)
+    return tuple(vals)
+
+
 def _parse_int_set(raw: str) -> frozenset[int]:
     values: set[int] = set()
     for part in raw.split(","):
@@ -68,6 +79,10 @@ class Settings:
     database_path: Path
     log_level: str
     default_bot_nickname: str = "Zoro"
+    gemini_backup_api_keys: tuple[str, ...] = ()
+    llm_fallback_base_url: str = ""
+    llm_fallback_api_key: str = ""
+    llm_fallback_model: str = "llama-3.3-70b-versatile"
 
     @property
     def project_root(self) -> Path:
@@ -132,4 +147,8 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         database_path=db_path,
         log_level=(os.getenv("LOG_LEVEL", "INFO").strip() or "INFO").upper(),
         default_bot_nickname=os.getenv("DEFAULT_BOT_NICKNAME", "Zoro").strip(),
+        gemini_backup_api_keys=_parse_str_tuple(os.getenv("GEMINI_API_KEYS", "")),
+        llm_fallback_base_url=os.getenv("LLM_FALLBACK_BASE_URL", "").strip().rstrip("/"),
+        llm_fallback_api_key=os.getenv("LLM_FALLBACK_API_KEY", "").strip(),
+        llm_fallback_model=os.getenv("LLM_FALLBACK_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile",
     )

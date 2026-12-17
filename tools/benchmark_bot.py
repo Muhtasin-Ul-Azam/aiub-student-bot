@@ -37,7 +37,7 @@ from bot.config import load_settings
 from bot.services.aiub_scraper import AIUBNoticeScraper
 from bot.services.crypto import RecordCrypto
 from bot.services.database import Database
-from bot.services.gemini_service import GeminiService
+from bot.services.gemini_service import GeminiService, QuotaExhaustedError
 from bot.services.privacy import check_ai_prompt_privacy, normalize_student_id
 
 
@@ -130,67 +130,107 @@ async def bench_gemini_and_voice(settings) -> tuple[list[BenchmarkRow], float, f
         api_key=settings.gemini_api_key,
         text_model=settings.gemini_text_model,
         image_model=settings.gemini_image_model,
+        backup_api_keys=settings.gemini_backup_api_keys,
+        fallback_base_url=settings.llm_fallback_base_url,
+        fallback_api_key=settings.llm_fallback_api_key,
+        fallback_model=settings.llm_fallback_model,
     )
 
     # 1. Standard chat latency
     t = time.perf_counter()
-    reply_chat = await gemini.chat(
-        "Hey Zoro, give me one funny motivational line before my midterm!",
-        for_voice=False,
-        user_name="BenchmarkStudent",
-        bot_nickname="Zoro",
-    )
-    chat_ms = (time.perf_counter() - t) * 1000
-    rows.append(
-        BenchmarkRow(
-            "Gemini AI",
-            f"Chat reply ({settings.gemini_text_model})",
-            f"{_fmt_ms(chat_ms)} ({len(reply_chat)} chars)",
-            "< 4.0 s",
-            "PASS" if reply_chat and chat_ms < 4000 else "WARN",
+    try:
+        reply_chat = await gemini.chat(
+            "Hey Zoro, give me one funny motivational line before my midterm!",
+            for_voice=False,
+            user_name="BenchmarkStudent",
+            bot_nickname="Zoro",
         )
-    )
+        chat_ms = (time.perf_counter() - t) * 1000
+        rows.append(
+            BenchmarkRow(
+                "Gemini AI",
+                f"Chat reply ({settings.gemini_text_model})",
+                f"{_fmt_ms(chat_ms)} ({len(reply_chat)} chars)",
+                "< 4.0 s",
+                "PASS" if reply_chat and chat_ms < 4000 else "WARN",
+            )
+        )
+    except QuotaExhaustedError:
+        rows.append(
+            BenchmarkRow(
+                "Gemini AI",
+                f"Chat reply ({settings.gemini_text_model})",
+                "API quota/prepayment depleted — configure free key",
+                "< 4.0 s",
+                "WARN",
+            )
+        )
 
     # 2. Technical tutoring latency
     t = time.perf_counter()
-    reply_tutor = await gemini.ask_tutor(
-        question="What is the time complexity of binary search in Big-O notation? Explain briefly.",
-        topic="Algorithms",
-        step_by_step=False,
-    )
-    tutor_ms = (time.perf_counter() - t) * 1000
-    rows.append(
-        BenchmarkRow(
-            "Gemini AI",
-            "Tutor reply (/ask / /tutor)",
-            f"{_fmt_ms(tutor_ms)} ({len(reply_tutor)} chars)",
-            "< 5.0 s",
-            "PASS" if "log" in reply_tutor.lower() and tutor_ms < 5000 else "WARN",
+    try:
+        reply_tutor = await gemini.ask_tutor(
+            question="What is the time complexity of binary search in Big-O notation? Explain briefly.",
+            topic="Algorithms",
+            step_by_step=False,
         )
-    )
+        tutor_ms = (time.perf_counter() - t) * 1000
+        rows.append(
+            BenchmarkRow(
+                "Gemini AI",
+                "Tutor reply (/ask / /tutor)",
+                f"{_fmt_ms(tutor_ms)} ({len(reply_tutor)} chars)",
+                "< 5.0 s",
+                "PASS" if "log" in reply_tutor.lower() and tutor_ms < 5000 else "WARN",
+            )
+        )
+    except QuotaExhaustedError:
+        rows.append(
+            BenchmarkRow(
+                "Gemini AI",
+                "Tutor reply (/ask / /tutor)",
+                "API quota/prepayment depleted — configure free key",
+                "< 5.0 s",
+                "WARN",
+            )
+        )
 
     # 3. Low-latency Voice AI mode (thinking_level=MINIMAL)
+    reply_voice = ""
+    voice_ai_ms = 0.0
     t = time.perf_counter()
-    reply_voice = await gemini.chat(
-        "Zoro, can you hear me? Say hi in two short sentences!",
-        for_voice=True,
-        user_name="BenchmarkStudent",
-        bot_nickname="Zoro",
-    )
-    voice_ai_ms = (time.perf_counter() - t) * 1000
-    rows.append(
-        BenchmarkRow(
-            "Voice AI",
-            "Voice reply (thinking_level=MINIMAL)",
-            f"{_fmt_ms(voice_ai_ms)} ({len(reply_voice)} chars)",
-            "< 2.5 s",
-            "PASS" if reply_voice and voice_ai_ms < 2500 else "WARN",
+    try:
+        reply_voice = await gemini.chat(
+            "Zoro, can you hear me? Say hi in two short sentences!",
+            for_voice=True,
+            user_name="BenchmarkStudent",
+            bot_nickname="Zoro",
         )
-    )
+        voice_ai_ms = (time.perf_counter() - t) * 1000
+        rows.append(
+            BenchmarkRow(
+                "Voice AI",
+                "Voice reply (thinking_level=MINIMAL)",
+                f"{_fmt_ms(voice_ai_ms)} ({len(reply_voice)} chars)",
+                "< 2.5 s",
+                "PASS" if reply_voice and voice_ai_ms < 2500 else "WARN",
+            )
+        )
+    except QuotaExhaustedError:
+        rows.append(
+            BenchmarkRow(
+                "Voice AI",
+                "Voice reply (thinking_level=MINIMAL)",
+                "API quota/prepayment depleted — configure free key",
+                "< 2.5 s",
+                "WARN",
+            )
+        )
 
     # 4. Edge TTS synthesis latency
     t = time.perf_counter()
-    comm = edge_tts.Communicate(reply_voice[:220], voice=settings.voice_tts_voice, rate="+8%")
+    tts_sample = (reply_voice or "Hey AIUB fam, Zoro is live in voice chat!")[:220]
+    comm = edge_tts.Communicate(tts_sample, voice=settings.voice_tts_voice, rate="+8%")
     chunks = bytearray()
     async for chunk in comm.stream():
         if chunk["type"] == "audio":
@@ -212,9 +252,9 @@ async def bench_gemini_and_voice(settings) -> tuple[list[BenchmarkRow], float, f
         BenchmarkRow(
             "Voice E2E",
             "Estimated VC Turn (VAD 550ms + AI + TTS)",
-            f"{_fmt_ms(e2e_ms)}",
+            f"{_fmt_ms(e2e_ms)}" if voice_ai_ms > 0 else "Skipped (API quota depleted)",
             "< 5.0 s",
-            "PASS" if e2e_ms < 5000 else "WARN",
+            ("PASS" if e2e_ms < 5000 else "WARN") if voice_ai_ms > 0 else "WARN",
         )
     )
 

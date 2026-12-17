@@ -8,8 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
+import logging
 import random
 import re
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -19,8 +23,15 @@ from google.genai import types
 from bot.services.privacy import check_ai_prompt_privacy
 
 
+logger = logging.getLogger(__name__)
+
+
 class PrivacyViolationError(ValueError):
     """Raised when a user prompt contains personal academic data or credentials."""
+
+
+class QuotaExhaustedError(RuntimeError):
+    """Raised when all configured AI keys/providers are depleted (402/429)."""
 
 
 @dataclass(frozen=True)
@@ -135,20 +146,104 @@ def _current_datetime_context() -> str:
 class GeminiService:
     """Wrapper around the official google-genai SDK."""
 
-    def __init__(self, api_key: str, text_model: str, image_model: str) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        text_model: str,
+        image_model: str,
+        *,
+        backup_api_keys: tuple[str, ...] = (),
+        fallback_base_url: str = "",
+        fallback_api_key: str = "",
+        fallback_model: str = "llama-3.3-70b-versatile",
+    ) -> None:
         if not api_key or api_key == "your_gemini_api_key_here":
             raise ValueError("GEMINI_API_KEY must be configured in .env before starting the bot.")
-        self._client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=20_000),
-        )
-        # Dedicated 75s client for Discord voice messages & VC audio (inline audio processing takes 25-45s)
-        self._audio_client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=75_000),
-        )
+        keys: list[str] = []
+        for k in (api_key, *backup_api_keys):
+            cleaned = (k or "").strip()
+            if cleaned and cleaned not in keys:
+                keys.append(cleaned)
+        self._client_pairs: list[tuple[genai.Client, genai.Client]] = [
+            (
+                genai.Client(api_key=k, http_options=types.HttpOptions(timeout=20_000)),
+                genai.Client(api_key=k, http_options=types.HttpOptions(timeout=75_000)),
+            )
+            for k in keys
+        ]
+        self._client, self._audio_client = self._client_pairs[0]
         self.text_model = text_model
         self.image_model = image_model
+        self._fallback_base_url = fallback_base_url.strip().rstrip("/")
+        self._fallback_api_key = fallback_api_key.strip()
+        self._fallback_model = fallback_model.strip() or "llama-3.3-70b-versatile"
+
+    def _call_openai_fallback_sync(
+        self,
+        contents: object,
+        config: types.GenerateContentConfig,
+    ) -> str | None:
+        """Call optional OpenAI-compatible backup provider (e.g., Groq/OpenRouter) when Gemini keys hit quota."""
+        base_url = getattr(self, "_fallback_base_url", "")
+        api_key = getattr(self, "_fallback_api_key", "")
+        if not base_url or not api_key:
+            return None
+
+        messages: list[dict[str, str]] = []
+        sys_inst = getattr(config, "system_instruction", None)
+        if isinstance(sys_inst, str) and sys_inst.strip():
+            messages.append({"role": "system", "content": sys_inst.strip()})
+
+        if isinstance(contents, str):
+            messages.append({"role": "user", "content": contents})
+        elif isinstance(contents, list):
+            for item in contents:
+                role = "assistant" if getattr(item, "role", "user") == "model" else "user"
+                texts: list[str] = []
+                for part in getattr(item, "parts", []) or []:
+                    if getattr(part, "inline_data", None) is not None:
+                        return None  # Cannot send raw binary audio to text-only OpenAI fallback
+                    txt = getattr(part, "text", None)
+                    if txt:
+                        texts.append(txt)
+                if texts:
+                    messages.append({"role": role, "content": "\n".join(texts)})
+
+        if not any(m["role"] == "user" for m in messages):
+            return None
+
+        payload: dict[str, object] = {
+            "model": getattr(self, "_fallback_model", "llama-3.3-70b-versatile"),
+            "messages": messages,
+        }
+        temp = getattr(config, "temperature", None)
+        if isinstance(temp, (int, float)):
+            payload["temperature"] = float(temp)
+        max_tok = getattr(config, "max_output_tokens", None)
+        if isinstance(max_tok, int) and max_tok > 0:
+            payload["max_tokens"] = max_tok
+
+        req = urllib.request.Request(
+            f"{base_url}/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "AIUBStudentBot/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            choices = data.get("choices") or []
+            if choices:
+                content = (choices[0].get("message") or {}).get("content") or ""
+                if content.strip():
+                    return content.strip()
+        except Exception as exc:
+            logger.warning("OpenAI-compatible LLM fallback failed: %s", type(exc).__name__)
+        return None
 
     def _generate_text_sync(
         self,
@@ -158,7 +253,7 @@ class GeminiService:
         prefer_bangla_model: bool = False,
         use_audio_client: bool = False,
     ) -> str:
-        """Call generate_content with automatic fallback on 404/429/500/503/504/timeout errors."""
+        """Call generate_content with multi-key 402/429 failover, model fallback, and OpenAI-compatible backup."""
         if use_audio_client:
             # gemini-3.5-flash-lite is fastest & most reliable for Discord OGG/MP3 voice messages
             candidates = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
@@ -166,38 +261,60 @@ class GeminiService:
             candidates = list(_BANGLA_PREFERRED_MODELS)
         else:
             candidates = [self.text_model, *(m for m in _TEXT_FALLBACK_MODELS if m != self.text_model)]
-        client = self._audio_client if (use_audio_client and getattr(self, "_audio_client", None) is not None) else self._client
+
+        pairs = getattr(self, "_client_pairs", None) or [
+            (self._client, getattr(self, "_audio_client", self._client))
+        ]
         last_exc: Exception | None = None
-        for model_id in candidates:
-            try:
-                resp = client.models.generate_content(
-                    model=model_id,
-                    contents=contents,
-                    config=config,
-                )
-                return (resp.text or "").strip()
-            except Exception as exc:
-                last_exc = exc
-                err_str = str(exc)
-                if isinstance(exc, TimeoutError) or any(
-                    tok in err_str.lower()
-                    for tok in (
-                        "404",
-                        "not_found",
-                        "429",
-                        "resource_exhausted",
-                        "503",
-                        "unavailable",
-                        "500",
-                        "internal",
-                        "504",
-                        "deadline_exceeded",
-                        "timed out",
-                        "timeout",
+        saw_quota_err = False
+
+        for txt_client, aud_client in pairs:
+            client = aud_client if use_audio_client else txt_client
+            for model_id in candidates:
+                try:
+                    resp = client.models.generate_content(
+                        model=model_id,
+                        contents=contents,
+                        config=config,
                     )
-                ):
-                    continue
-                raise
+                    return (resp.text or "").strip()
+                except Exception as exc:
+                    last_exc = exc
+                    err_low = str(exc).lower()
+                    # Billing/prepayment depletion affects the whole key/project -> switch key immediately
+                    if "402" in err_low or "prepayment" in err_low or "credits are depleted" in err_low:
+                        saw_quota_err = True
+                        break
+                    if "429" in err_low or "resource_exhausted" in err_low:
+                        saw_quota_err = True
+                        continue
+                    if isinstance(exc, TimeoutError) or any(
+                        tok in err_low
+                        for tok in (
+                            "404",
+                            "not_found",
+                            "503",
+                            "unavailable",
+                            "500",
+                            "internal",
+                            "504",
+                            "deadline_exceeded",
+                            "timed out",
+                            "timeout",
+                        )
+                    ):
+                        continue
+                    raise
+
+        if not use_audio_client:
+            fallback_text = self._call_openai_fallback_sync(contents, config)
+            if fallback_text:
+                return fallback_text
+
+        if saw_quota_err:
+            raise QuotaExhaustedError(
+                "All configured Gemini API keys/providers are temporarily depleted or rate-limited (402/429)."
+            ) from last_exc
         assert last_exc is not None
         raise last_exc
 

@@ -15,7 +15,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.cogs.ai_tutor import chunk_markdown
-from bot.services.gemini_service import PrivacyViolationError
+from bot.services.gemini_service import PrivacyViolationError, QuotaExhaustedError
 
 if TYPE_CHECKING:
     from bot.cogs.voice import VoiceChatCog
@@ -193,6 +193,7 @@ class ChatCog(commands.Cog):
         display_name = getattr(message.author, "display_name", message.author.name)
 
         global_nick = await self.bot.db.get_bot_nickname("global")
+        aiub_ctx = ""
         async with self._get_conv_lock(conv_key):
             history = self._get_history(conv_key)
             async with message.channel.typing():
@@ -230,6 +231,33 @@ class ChatCog(commands.Cog):
                 except PrivacyViolationError as exc:
                     await message.reply(f"Heads up for your privacy: {exc}", mention_author=False)
                     return
+                except QuotaExhaustedError:
+                    await self.bot.owner_notifier.notify_problem(
+                        source="AI API Quota / Billing Depleted",
+                        summary=(
+                            "All configured Gemini API keys returned 402/429. "
+                            "Add a free unbilled AI Studio key (GEMINI_API_KEY/GEMINI_API_KEYS) "
+                            "or free Groq/OpenRouter key (LLM_FALLBACK_*) in Render Environment."
+                        ),
+                        user=message.author,
+                        guild_name=message.guild.name if message.guild else None,
+                        channel_name=getattr(message.channel, "name", None),
+                        exc=None,
+                    )
+                    if aiub_ctx:
+                        excerpt = aiub_ctx[:1500].strip()
+                        await message.reply(
+                            "**Verified AIUB Memory & Knowledge Cache** *(live AI chat is temporarily paused due to API quota)*:\n\n"
+                            f"{excerpt}",
+                            mention_author=False,
+                        )
+                    else:
+                        await message.reply(
+                            "AI chat is temporarily paused because all AI API credits/quotas are exhausted. "
+                            "You can still use `/notices`, `/news`, `/memory-search`, `/routine`, `/seat`, and `/grades` right now!",
+                            mention_author=False,
+                        )
+                    return
                 except Exception as exc:
                     logger.exception("Error in ChatCog.on_message")
                     await self.bot.owner_notifier.notify_problem(
@@ -250,6 +278,11 @@ class ChatCog(commands.Cog):
             await self.bot.owner_notifier.notify_resolved(
                 source="DM / Server Chat",
                 summary="DM / Server Chat replies are working normally again.",
+            )
+        if self.bot.owner_notifier.has_active_incident("AI API Quota / Billing Depleted"):
+            await self.bot.owner_notifier.notify_resolved(
+                source="AI API Quota / Billing Depleted",
+                summary="AI chat and tutoring replies are working normally again.",
             )
 
         for idx, chunk in enumerate(chunk_markdown(reply)):

@@ -281,13 +281,22 @@ class AIUBKnowledgeService:
         return excerpt
 
     async def build_context_for_query(self, query: str, max_chars: int = 3600) -> str:
-        """Return grounded official AIUB curriculum, admission, faculty & notice excerpts relevant to a question."""
+        """Return grounded verified AIUB memory, official curriculum, admission, faculty & notice excerpts."""
         if not query or len(query.strip()) < 3:
             return ""
 
-        matches = await self.db.search_knowledge(query, limit=4)
         parts: list[str] = []
 
+        try:
+            mem_matches = await self.db.search_verified_memory(query, limit=3)
+            for m in mem_matches:
+                tag = "Permanent Verified Memory" if m.get("scope") == "permanent" else f"Verified Cache (expires {m.get('expires_at')})"
+                src = f" — Source: {m['source_url']}" if m.get("source_url") else ""
+                parts.append(f"[{tag} — {m['topic']}]\n{m['fact']}{src}")
+        except Exception:
+            logger.debug("Could not query verified AIUB memory table")
+
+        matches = await self.db.search_knowledge(query, limit=4)
         for item in matches:
             snippet = extract_relevant_excerpt(item["content"], query, window=850)
             parts.append(f"[{item['section']} — {item['title']}] ({item['url']})\n{snippet}")

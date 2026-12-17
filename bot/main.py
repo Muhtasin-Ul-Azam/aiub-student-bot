@@ -15,7 +15,7 @@ from bot.services.aiub_scraper import AIUBNoticeScraper
 from bot.services.crypto import RecordCrypto
 from bot.services.database import Database
 from bot.services.email_sender import EmailSender
-from bot.services.gemini_service import GeminiService
+from bot.services.gemini_service import GeminiService, QuotaExhaustedError
 from bot.services.owner_notifier import OwnerNotifier
 from bot.services.verify_portal import VerificationPortalServer
 
@@ -32,6 +32,7 @@ COGS = (
     "bot.cogs.voice",
     "bot.cogs.verification",
     "bot.cogs.courses",
+    "bot.cogs.memory",
 )
 
 
@@ -60,6 +61,10 @@ class AIUBStudentBot(commands.Bot):
             api_key=settings.gemini_api_key,
             text_model=settings.gemini_text_model,
             image_model=settings.gemini_image_model,
+            backup_api_keys=settings.gemini_backup_api_keys,
+            fallback_base_url=settings.llm_fallback_base_url,
+            fallback_api_key=settings.llm_fallback_api_key,
+            fallback_model=settings.llm_fallback_model,
         )
         self.owner_notifier = OwnerNotifier(self)
         self.email_sender = EmailSender(
@@ -137,10 +142,27 @@ class AIUBStudentBot(commands.Bot):
         cmd_name = f"/{interaction.command.name}" if interaction.command else "unknown"
         logger.exception("Unhandled slash command error in %s", cmd_name)
 
+        orig = getattr(error, "original", error)
         if isinstance(error, app_commands.MissingPermissions):
             message = "You do not have permission to use this command."
         elif isinstance(error, app_commands.CommandOnCooldown):
             message = f"Please wait {error.retry_after:.1f}s before using this command again."
+        elif isinstance(orig, QuotaExhaustedError):
+            message = (
+                "AI replies are temporarily paused because all configured AI API credits/quotas are exhausted. "
+                "Other tools like `/notices`, `/news`, `/memory-search`, `/routine`, `/seat`, and `/grades` still work normally!"
+            )
+            await self.owner_notifier.notify_problem(
+                source="AI API Quota / Billing Depleted",
+                summary=(
+                    f"AI API quota/credits exhausted while running {cmd_name}. "
+                    "Add a free unbilled AI Studio key (GEMINI_API_KEY/GEMINI_API_KEYS) or free Groq/OpenRouter key "
+                    "(LLM_FALLBACK_BASE_URL / LLM_FALLBACK_API_KEY) in Render Environment."
+                ),
+                user=interaction.user,
+                guild_name=interaction.guild.name if interaction.guild else None,
+                exc=None,
+            )
         else:
             message = "Oops, something broke while running that command—I've notified my creator so they can fix it!"
             await self.owner_notifier.notify_problem(

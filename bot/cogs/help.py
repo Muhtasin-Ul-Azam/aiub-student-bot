@@ -54,7 +54,8 @@ class HelpCog(commands.Cog):
                 "• `/notices` — Latest official notices from `aiub.edu` with PDF links\n"
                 "• `/news` — Latest official AIUB News & Events (seminars, fairs, clubs & campus highlights)\n"
                 "• `/applications` — Official AIUB portal forms, links & workflows\n"
-                "• `/dm-notices` — Turn automatic AIUB notice & news alerts in your DM ON or OFF"
+                "• `/dm-notices` — Turn automatic AIUB notice & news alerts in your DM ON or OFF\n"
+                "• `/remember` & `/memory-search` — Submit & search fact-checked temporary or permanent AIUB memory"
             ),
             inline=False,
         )
@@ -100,6 +101,7 @@ class HelpCog(commands.Cog):
                 "• `/notices-subscribe` & `/chat-channel` — Configure existing channels",
                 "• `/setup-verification` — Connect the `#rules` Security Gate and lock all server sections",
                 "• `/setup-courses` & `/course-add` — Enable/disable AIUB department & Guided Learning course sections",
+                "• `/memory-review`, `/memory-approve`, `/memory-reject`, `/memory-delete` — Review & manage AIUB memory submissions",
                 "• `/seat-upload`, `/seat-plans`, `/seat-approve`, `/seat-delete` — Manage exam seat plans",
             ]
             if is_creator:

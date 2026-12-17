@@ -452,6 +452,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
   <li><code>/notices</code> — View the latest official AIUB notices along with direct links and PDF links.</li>
   <li><code>/news</code> — View the latest official AIUB News &amp; Events (seminars, job fairs, workshops, club events &amp; campus highlights).</li>
   <li><code>/dm-notices</code> — Opt in or out of receiving new official AIUB notices &amp; news directly in your Discord DM inbox.</li>
+  <li><code>/remember</code> &amp; <code>/memory-search</code> — Submit and search verified temporary (7d/30d) or permanent AIUB facts, fact-checked against official <code>aiub.edu</code> records and strict privacy guardrails before being served.</li>
   <li><code>/applications</code> — Search official AIUB forms, portals, and student application links (course drop, makeup exam, transcript, clearance, probation, etc.).</li>
 </ul>
 
@@ -525,6 +526,7 @@ def build_html(updated_date: str, portal_url: str, repo_url: str) -> str:
     <tr><td><code>/email</code></td><td>Academic</td><td>Draft a polite faculty email with safe privacy placeholders.</td></tr>
     <tr><td><code>/notices</code>, <code>/news</code>, <code>/applications</code></td><td>AIUB Info</td><td>Check latest official AIUB notices (with PDFs), News &amp; Events, and campus applications.</td></tr>
     <tr><td><code>/dm-notices</code></td><td>AIUB Info</td><td>Toggle automatic AIUB notice alerts in your Discord DM inbox.</td></tr>
+    <tr><td><code>/remember</code>, <code>/memory-search</code></td><td>AIUB Memory</td><td>Submit and search verified temporary or permanent AIUB information.</td></tr>
     <tr><td><code>/voice-join</code>, <code>/voice-leave</code></td><td>Voice</td><td>Have Zoro join or leave your current Voice Channel.</td></tr>
     <tr><td><code>/voice-chat</code></td><td>Voice</td><td>Type a message and hear Zoro reply aloud in VC.</td></tr>
     <tr><td><code>/chat-reset</code></td><td>Chat</td><td>Clear your personal short-term conversation memory.</td></tr>

@@ -228,6 +228,23 @@ class Database:
                 count INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (discord_user_id, usage_date)
             );
+
+            CREATE TABLE IF NOT EXISTS bot_aiub_memory (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                topic TEXT NOT NULL,
+                fact TEXT NOT NULL,
+                scope TEXT NOT NULL,
+                status TEXT NOT NULL,
+                source_url TEXT,
+                verification_note TEXT,
+                submitted_by INTEGER,
+                submitted_by_name TEXT,
+                verified_by INTEGER,
+                expires_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_aiub_memory_status ON bot_aiub_memory(status, expires_at);
             """
         )
         await self.conn.commit()
@@ -1116,6 +1133,154 @@ class Database:
             (discord_user_id, today),
         )
         await self.conn.commit()
+
+    # ------------------------------------------------------------------
+    # Verified AIUB Memory & Temporary/Permanent Knowledge Cache
+    # ------------------------------------------------------------------
+
+    async def add_aiub_memory(
+        self,
+        topic: str,
+        fact: str,
+        *,
+        scope: str,
+        status: str,
+        source_url: str | None = None,
+        verification_note: str | None = None,
+        submitted_by: int | None = None,
+        submitted_by_name: str | None = None,
+        verified_by: int | None = None,
+        expires_at: str | None = None,
+    ) -> int:
+        now = _utc_now_iso()
+        cursor = await self.conn.execute(
+            """
+            INSERT INTO bot_aiub_memory (
+                topic, fact, scope, status, source_url, verification_note,
+                submitted_by, submitted_by_name, verified_by, expires_at, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                topic.strip(),
+                fact.strip(),
+                scope,
+                status,
+                source_url.strip() if source_url else None,
+                verification_note,
+                submitted_by,
+                submitted_by_name,
+                verified_by,
+                expires_at,
+                now,
+                now,
+            ),
+        )
+        await self.conn.commit()
+        return int(cursor.lastrowid)
+
+    async def search_verified_memory(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+        """Search strictly verified, non-expired AIUB memory entries matching the query."""
+        now = _utc_now_iso()
+        cursor = await self.conn.execute(
+            """
+            SELECT id, topic, fact, scope, status, source_url, verification_note, expires_at, created_at, updated_at
+            FROM bot_aiub_memory
+            WHERE status = 'verified' AND (expires_at IS NULL OR expires_at > ?)
+            """,
+            (now,),
+        )
+        rows = [dict(r) for r in await cursor.fetchall()]
+        if not rows:
+            return []
+
+        raw_tokens = [
+            t.strip("?!.,:;()[]\"'").lower()
+            for t in query.replace("/", " ").replace("-", " ").split()
+        ]
+        stopwords = {
+            "the", "and", "for", "with", "from", "that", "this", "what", "how", "are", "was",
+            "can", "you", "tell", "about", "does", "have", "into", "your", "our", "all", "any",
+            "zoro", "please", "give", "know", "need", "want", "aiub",
+        }
+        tokens = [t for t in raw_tokens if t and t not in stopwords and len(t) >= 2]
+        if not tokens:
+            tokens = [t for t in raw_tokens if len(t) >= 2]
+        if not tokens:
+            return rows[:limit]
+
+        scored: list[tuple[int, dict[str, Any]]] = []
+        for r in rows:
+            topic_l = (r["topic"] or "").lower()
+            fact_l = (r["fact"] or "").lower()
+            score = 0
+            for tok in tokens:
+                if tok in topic_l:
+                    score += 6
+                if tok in fact_l:
+                    score += 2
+            if score > 0:
+                scored.append((score, r))
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [item[1] for item in scored[:limit]]
+
+    async def list_aiub_memory(self, status: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        now = _utc_now_iso()
+        if status:
+            cursor = await self.conn.execute(
+                """
+                SELECT * FROM bot_aiub_memory
+                WHERE status = ? AND (expires_at IS NULL OR expires_at > ?)
+                ORDER BY id DESC LIMIT ?
+                """,
+                (status, now, limit),
+            )
+        else:
+            cursor = await self.conn.execute(
+                """
+                SELECT * FROM bot_aiub_memory
+                WHERE expires_at IS NULL OR expires_at > ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (now, limit),
+            )
+        return [dict(r) for r in await cursor.fetchall()]
+
+    async def update_aiub_memory_status(
+        self,
+        memory_id: int,
+        status: str,
+        verified_by: int | None,
+        note: str,
+    ) -> dict[str, Any] | None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            """
+            UPDATE bot_aiub_memory
+            SET status = ?, verified_by = ?, verification_note = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (status, verified_by, note, now, memory_id),
+        )
+        await self.conn.commit()
+        cursor = await self.conn.execute("SELECT * FROM bot_aiub_memory WHERE id = ?", (memory_id,))
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+    async def delete_aiub_memory(self, memory_id: int) -> bool:
+        cursor = await self.conn.execute("DELETE FROM bot_aiub_memory WHERE id = ?", (memory_id,))
+        await self.conn.commit()
+        return cursor.rowcount > 0
+
+    async def purge_expired_memory(self) -> int:
+        now = _utc_now_iso()
+        cursor = await self.conn.execute(
+            "DELETE FROM bot_aiub_memory WHERE expires_at IS NOT NULL AND expires_at <= ?",
+            (now,),
+        )
+        await self.conn.commit()
+        return cursor.rowcount
 
 
 def _parse_id_tuple(student_id: str) -> tuple[int, int, int] | None:

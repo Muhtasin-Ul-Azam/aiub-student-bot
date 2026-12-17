@@ -43,7 +43,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 - **Direct Messages & Server Channels:** Students can message the bot directly or invoke it in permitted server channels using its global wake-word nickname (`Zoro`), `@AIUB Student Bot`, or replies.
 - **Adaptive Situational Personas:** Automatically reads the context of each conversation — shifting into a **calm, mature counselor and empathetic listener** when a student shares life stress, burnout, or personal struggles, a **structured academic mentor/teacher** for coursework and exam guidance, or a **relaxed campus companion** for everyday conversation.
 - **Language Matching & Live Clock Awareness:** Automatically responds in **English** or **Bangla (বাংলা)** (including Romanized Bengali, with native Bangla TTS in voice channels), maintains real-time **Bangladesh (`BST, UTC+6`)** and **Global (`UTC`)** date/time awareness, and adapts response length to the complexity of each question.
-- **Powered by Google Gemini:** Uses `gemini-3.5-flash-lite` with low-latency tuning and automatic failover across backup Gemini models.
+- **Multi-Provider AI Resilience:** Supports automatic model fallback (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.5-flash`), multi-key Gemini rotation (`GEMINI_API_KEYS`), optional OpenAI-compatible backup providers (`LLM_FALLBACK_*`), and local Verified AIUB Memory cache fallback.
 
 ### 3. Low-Latency Voice Chat & Live VC Microphone (`/voice-join`, `/voice-chat`, `/voice-leave`)
 - **Talk Live in VC:** Join any Discord Voice Channel, run `/voice-join`, and say *"Zoro, can you hear me?"* — custom `LiveVoiceReceiver` handles AEAD + Discord DAVE E2EE decryption, DAVE SSRC auto-discovery, and `0.55s` VAD.
@@ -52,6 +52,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 ### 4. Official AIUB Notices, Live News & Events, Direct PDF-to-DM & Knowledge Base
 - **24/7 Real-Time Monitoring & Multi-Endpoint Failover:** Polls `https://www.aiub.edu/category/notices` every **60 seconds** (with IPv4-only clean connections, automatic 3-endpoint failover, adaptive outage backoff, and restart-resilient `#aiub-notices` history checks) plus `https://www.aiub.edu/category/news-events`. Each notice card includes a **Details** link button and a persistent **Select a PDF to send to your DM** dropdown that delivers actual `.pdf` attachments directly to the student's Discord DM inbox, automatically broadcasting new notices immediately to every connected server's `#aiub-notices` and every user's DM inbox (`/dm-notices`).
 - **Full AIUB Cross-Department Knowledge Base & Applications Directory:** Concurrently crawls **50 official `aiub.edu` pages** across all 5 faculties (**FST, FE, FBA, FASS, FHLS**), every undergraduate & graduate curriculum and course catalog, latest News & Events, faculty directories, admission policies, and scholarships into SQLite with keyword-windowed RAG retrieval, plus `/news` and `/applications`.
+- **Verified AIUB Memory & Cache System (`/remember`, `/memory-search`):** Stores both temporary (7-day / 30-day expiring cache) and permanent AIUB facts verified through a strict multi-tier pipeline (privacy guardrail, quality/duplicate screening, and official `aiub.edu` cross-checking or creator/admin approval before serving to students).
 
 ### 5. AI Tutoring, Department Guided Learning Hubs & Faculty Email Drafts
 - **Department & Course Guided Learning Sections (1,320 Courses):** Server administrators can permit or revoke individual course sections across all **16 AIUB departments and all 5 faculties** (`FST`, `FE`, `FBA`, `FASS`, `FHLS` — **1,320 official AIUB courses**). Each course channel includes a pinned interactive **Guided Learning Hub** (Course Roadmap, Guided Lesson, Practice Quiz, and Ask a Doubt) locked behind `Verified AIUB Student`.
@@ -74,6 +75,7 @@ It is hosted 24/7 on **Render's Free Tier (\$0/month)** in Docker so it stays on
 | `/email` | Academic | Generate polite faculty email drafts with privacy placeholders |
 | `/notices`, `/news`, `/applications` | AIUB Info | Latest official AIUB notices (with PDFs), News & Events & campus applications |
 | `/dm-notices` | AIUB Info | Toggle automatic AIUB notice alerts in your DM inbox |
+| `/remember`, `/memory-search` | AIUB Memory | Submit and search fact-checked temporary or permanent AIUB memory |
 | `/voice-join`, `/voice-chat`, `/voice-leave` | Voice | Join/leave VC or type-to-speak with Zoro in voice |
 | `/chat-reset` | Chat | Reset your personal chat memory with Zoro |
 | `/verify-status` | Verification | Sync your `Verified AIUB Student` role |
@@ -105,7 +107,8 @@ aiub-student-bot/
 │   │   ├── email_helper.py              # /email
 │   │   ├── exam_seats.py                # /seat, /seat-upload, /seat-plans, /seat-approve, /seat-delete
 │   │   ├── help.py                      # /help
-│   │   ├── notices.py                   # /notices, /notices-subscribe, /setup-aiub-section, /dm-notices, /applications
+│   │   ├── memory.py                    # /remember, /memory-search & verification queue
+│   │   ├── notices.py                   # /notices, /news, /dm-notices, /applications
 │   │   ├── student_records.py           # /verify-id, /import-grades, /import-schedule, /grades, /schedule, /delete-my-data
 │   │   ├── verification.py              # /setup-verification, /verify-status
 │   │   └── voice.py                     # /voice-join, /voice-leave, /voice-chat, /voice-talk, /voice-test
@@ -115,8 +118,9 @@ aiub-student-bot/
 │   │   ├── crypto.py                    # Fernet encryption & keyed HMAC student ID hashing
 │   │   ├── database.py                  # Async SQLite persistence layer
 │   │   ├── email_sender.py              # Gmail SMTP sender for @student.aiub.edu OTP & welcome emails
-│   │   ├── gemini_service.py            # Gemini text/image client with multi-model failover & PII gate
-│   │   ├── owner_notifier.py            # Automatic creator DM error & bug alerting
+│   │   ├── gemini_service.py            # Multi-key Gemini + OpenAI fallback & PII gate
+│   │   ├── memory_verifier.py           # Strict 3-tier AIUB fact verification & seed persistence
+│   │   ├── owner_notifier.py            # Automatic creator DM alerting & recovery notices
 │   │   ├── parsers.py                   # In-memory PDF, Excel (.xlsx), CSV, JSON parsers
 │   │   ├── privacy.py                   # Student ID validation & PII/credential blocker
 │   │   ├── verify_portal.py             # aiohttp web portal (/verify, /review, /manual, /health, OAuth2)
